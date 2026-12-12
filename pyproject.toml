@@ -1,9 +1,10 @@
 [build-system]
-requires = ["setuptools>=45", "setuptools_scm[toml]>=6.2", "wheel"]
+requires = ["setuptools>=61", "setuptools_scm[toml]>=6.2"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "samply"
+description = "A library for computing samplings in arbitrary dimensions"
 authors = [
     {name = "Dan Maljovec", email = "maljovec002@gmail.com"},
 ]
@@ -16,7 +17,7 @@ classifiers = [
 	"Topic :: Scientific/Engineering :: Mathematics",
 ]
 requires-python = ">=3.11"
-dynamic = ["version", "description"]
+dynamic = ["version"]
 dependencies = [
     "scipy",
     "numpy",
@@ -37,9 +38,6 @@ exclude_dirs = ["tests", ".tox", ".venv"]
 line-length = 88
 target-version = ['py37']
 
-[tool.distutils.bdist_wheel]
-universal = true
-
 [tool.isort]
 profile = "black"
 
@@ -56,13 +54,15 @@ files = "samply"
 
 [tool.pytest.ini_options]
 addopts = [
-	"--ignore", "setup.py",
 	"--tb", "native",
 	"--strict-markers",
 	"--durations=20",
 	"--cov-report", "term-missing",
 	"--cov=samply",
 ]
-testpaths = ["tests"]
+testpaths = ["samply/tests"]
+
+[tool.setuptools]
+packages = ["samply"]
 
 [tool.setuptools_scm]

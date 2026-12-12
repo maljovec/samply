@@ -1,5 +1,4 @@
-""" This module will test the functionality of samply.DirectionalSampler
-"""
+"""This module will test the functionality of samply.DirectionalSampler"""
 
 import math
 import unittest

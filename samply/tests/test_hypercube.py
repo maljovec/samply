@@ -1,5 +1,4 @@
-""" This module will test the functionality of samply.BallSampler
-"""
+"""This module will test the functionality of samply.BallSampler"""
 
 import unittest
 
