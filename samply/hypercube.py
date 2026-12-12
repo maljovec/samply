@@ -13,7 +13,7 @@ def grid(count=1, dimensionality=2):
     temp = np.meshgrid(
         *[np.linspace(0, 1, numPoints)[:] for i in range(dimensionality)]
     )
-    return np.vstack(map(np.ravel, temp)).T[:count]
+    return np.vstack([axis.ravel() for axis in temp]).T[:count]
 
 
 def normal(count=1, dimensionality=2):
