@@ -1,6 +1,6 @@
 import ghalton
 import numpy as np
-import pyDOE
+import pydoe
 from sklearn import neighbors
 
 
@@ -89,7 +89,7 @@ def cvt(
 
 
 def lhs(count=1, dimensionality=2):
-    return pyDOE.lhs(dimensionality, count)
+    return pydoe.lhs(dimensionality, count)
 
 
 def halton(count=1, dimensionality=2, seed=0):

@@ -21,7 +21,7 @@ dependencies = [
     "scipy",
     "numpy",
 	"scikit-learn",
-	"pyDOE",
+	"pyDOE>=1.0",
 	"ghalton<0.6.2"
 ]
 
