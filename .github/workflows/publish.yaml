@@ -6,44 +6,66 @@ on:
     types:
       - completed
 jobs:
-  # build_wheels:
-  #   name: Build wheels on ${{ matrix.os }}
-  #   runs-on: ${{ matrix.os }}
-  #   strategy:
-  #     matrix:
-  #       os: [ubuntu-latest, windows-latest, macos-latest]
-  publish:
-    name: Publish
+  push_tag:
+    name: Push Tag
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      new_tag: ${{ steps.tag_version.outputs.new_tag }}
+      new_version: ${{ steps.tag_version.outputs.new_version }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
-      - uses: actions/setup-python@v3
       - name: Push tag
         id: tag_version
-        uses: mathieudutour/github-tag-action@v6.1
+        uses: mathieudutour/github-tag-action@v7
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Install wheel
-        run: python -m pip install build
-      # - name: Install cibuildwheel
-      #   run: python -m pip install cibuildwheel==2.11.2
-      # - name: Build wheels
-      #   run: python -m cibuildwheel --output-dir wheelhouse
-      # - name: Publish wheels to PyPI
-      #   uses: pypa/gh-action-pypi-publish@release/v1
-      #   with:
-      #     password: ${{ secrets.PYPI_API_TOKEN }}
-      #     packages_dir: wheelhouse/
-      - name: Build distributions
+          commit_sha: ${{ github.event.workflow_run.head_sha }}
+
+  build:
+    needs: push_tag
+    if: needs.push_tag.outputs.new_tag != ''
+    name: Build Distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.push_tag.outputs.new_tag }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Check the built version matches the tag
+        env:
+          VERSION: ${{ needs.push_tag.outputs.new_version }}
         run: |
-          git fetch --depth=1 origin +refs/tags/*:refs/tags/*
-          git tag
-          SETUPTOOLS_SCM_DEBUG=1 python -m build
-      - name: Publish to PyPI
+          ls dist
+          test -f "dist/samply-${VERSION}.tar.gz"
+          test -f "dist/samply-${VERSION}-py3-none-any.whl"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    name: Publish to PyPI
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Publish distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
-          packages_dir: dist/
+          packages-dir: dist/
