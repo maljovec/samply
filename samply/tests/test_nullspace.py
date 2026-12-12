@@ -1,5 +1,4 @@
-""" This module will test the functionality of samply.nullspace
-"""
+"""This module will test the functionality of samply.nullspace"""
 
 import unittest
 

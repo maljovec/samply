@@ -103,7 +103,7 @@ Otherwise, you can download the repository for the most cutting edge additions::
 
     git clone https://github.com/maljovec/samply.git
     cd samply
-    python setup.py [build|develop|install]
+    pip install .
 
 .. end-install
 
@@ -133,9 +133,9 @@ The ``*samples`` variables will be NxD matrices where N is the number of samples
 Testing
 =======
 
-The test suite can be run through the setup script::
+The test suite can be run with pytest from the repository root::
 
-    python setup.py test
+    pytest
 
 .. end-testing
 
