@@ -1,11 +1,6 @@
 import importlib.metadata
 
-import samply.ball
-import samply.directional
-import samply.hypercube
-import samply.shape
-import samply.subspace  # noqa: F401
-
+from . import ball, directional, hypercube, shape, subspace
 from .nullspace import nullspace
 
 __all__ = ["ball", "directional", "hypercube", "shape", "subspace", "nullspace"]

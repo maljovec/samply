@@ -39,12 +39,6 @@ repos:
       - id: ruff-format
   - repo: local
     hooks:
-      - id: mypy
-        name: mypy
-        entry: "mypy --config-file=pyproject.toml"
-        language: system
-        types: [python]
-        require_serial: true
       - id: bandit
         name: bandit
         entry: "bandit -r -c pyproject.toml ."

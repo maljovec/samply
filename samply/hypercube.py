@@ -1,14 +1,17 @@
+from collections.abc import Sequence
+
 import ghalton
 import numpy as np
+import numpy.typing as npt
 import pydoe
 from sklearn import neighbors
 
 
-def uniform(count=1, dimensionality=2):
+def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     return np.random.uniform(size=(count, dimensionality))
 
 
-def grid(count=1, dimensionality=2):
+def grid(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     numPoints = np.ceil(count ** (1.0 / dimensionality)).astype("int")
     temp = np.meshgrid(
         *[np.linspace(0, 1, numPoints)[:] for i in range(dimensionality)]
@@ -16,7 +19,7 @@ def grid(count=1, dimensionality=2):
     return np.vstack([axis.ravel() for axis in temp]).T[:count]
 
 
-def normal(count=1, dimensionality=2):
+def normal(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     return np.clip(
         np.random.normal(loc=0.5, scale=0.15, size=(count, dimensionality)),
         0,
@@ -25,13 +28,13 @@ def normal(count=1, dimensionality=2):
 
 
 def cvt(
-    count=1,
-    dimensionality=2,
-    max_iterations=1000000,
-    epsilon=1e-6,
-    verbose=False,
-    update_size=10000,
-):
+    count: int = 1,
+    dimensionality: int = 2,
+    max_iterations: int = 1000000,
+    epsilon: float = 1e-6,
+    verbose: bool = False,
+    update_size: int = 10000,
+) -> npt.NDArray[np.float64]:
     points = np.random.uniform(0, 1, size=(count, dimensionality))
     nn = neighbors.NearestNeighbors(n_neighbors=1)
     nn.fit(points)
@@ -88,11 +91,13 @@ def cvt(
     return points
 
 
-def lhs(count=1, dimensionality=2):
+def lhs(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     return pydoe.lhs(dimensionality, count)
 
 
-def halton(count=1, dimensionality=2, seed=0):
+def halton(
+    count: int = 1, dimensionality: int = 2, seed: int = 0
+) -> npt.NDArray[np.float64]:
     sequencer = ghalton.GeneralizedHalton(dimensionality, seed)
     return np.array(sequencer.get(count))
 
@@ -114,7 +119,13 @@ def halton(count=1, dimensionality=2, seed=0):
 #     return X
 
 
-def multimodal(count, dimensionality, means=None, covariances=None):
+def multimodal(
+    count: int,
+    dimensionality: int,
+    means: Sequence[Sequence[float] | npt.NDArray[np.floating]] | None = None,
+    covariances: Sequence[Sequence[Sequence[float]] | npt.NDArray[np.floating]]
+    | None = None,
+) -> npt.NDArray[np.float64]:
     """ """
     if means is None:
         means = []

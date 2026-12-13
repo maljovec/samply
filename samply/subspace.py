@@ -1,9 +1,12 @@
+from collections.abc import Sequence
+
 import numpy as np
+import numpy.typing as npt
 
 from samply import ball, directional
 
 
-def orthogonalize(vectors):
+def orthogonalize(vectors: npt.ArrayLike) -> npt.NDArray[np.floating]:
     """
     This is a more stable version of the gram_schmidt function that
     instead uses the QR factorization to construct a set of
@@ -16,7 +19,9 @@ def orthogonalize(vectors):
     return Q.T
 
 
-def grassmannian(count=1, data_dimensionality=2, target_dimensionality=2):
+def grassmannian(
+    count: int = 1, data_dimensionality: int = 2, target_dimensionality: int = 2
+) -> list[npt.NDArray[np.float64]]:
     """ """
     basis = np.zeros((data_dimensionality, target_dimensionality))
     basis[0, 0] = 1
@@ -43,7 +48,9 @@ def grassmannian(count=1, data_dimensionality=2, target_dimensionality=2):
     return samples
 
 
-def orthogonal_ball(vector, count=1):
+def orthogonal_ball(
+    vector: Sequence[float] | npt.NDArray[np.floating], count: int = 1
+) -> npt.NDArray[np.float64]:
     """ """
     dimensionality = len(vector)
     subspace_basis = []
@@ -72,7 +79,9 @@ def orthogonal_ball(vector, count=1):
     return samples
 
 
-def orthogonal_directional(vector, count=1):
+def orthogonal_directional(
+    vector: Sequence[float] | npt.NDArray[np.floating], count: int = 1
+) -> npt.NDArray[np.float64]:
     """ """
     dimensionality = len(vector)
     subspace_basis = []
