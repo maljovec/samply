@@ -34,12 +34,12 @@ Source = "https://github.com/maljovec/samply"
 skips = ["B101"]
 exclude_dirs = ["tests", ".tox", ".venv"]
 
-[tool.black]
+[tool.ruff]
 line-length = 88
-target-version = ['py37']
+target-version = "py311"
 
-[tool.isort]
-profile = "black"
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
 
 [tool.mypy]
 ignore_missing_imports = true
