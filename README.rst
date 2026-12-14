@@ -92,7 +92,7 @@ Liu.
 Installation
 ============
 
-A preliminary version is available on PyPI::
+samply is available on PyPI::
 
     pip install samply
 

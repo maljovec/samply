@@ -1,5 +1,5 @@
-Welcome to Samply's documentation!
-=================================
+Welcome to samply's documentation!
+==================================
 
 Space-filling Design Library
 
@@ -8,6 +8,7 @@ Space-filling Design Library
 
    install.rst
    usage.rst
+   api.rst
    license.rst
 
 
