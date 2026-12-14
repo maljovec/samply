@@ -1,4 +1,5 @@
 import numpy as np
+import numpy.typing as npt
 
 import samply.directional
 
@@ -9,14 +10,16 @@ import samply.directional
 # I don't think this is right or generalizable.
 
 
-def shell(count=1, dimensionality=2):
+def shell(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     directions = samply.directional.uniform(count, dimensionality)
     r = np.random.uniform(low=0.5, high=1, size=(count, 1))
     X = ((r * directions) + 1) / 2.0
     return X
 
 
-def concentric_shells(count=1, dimensionality=2, levels=2, gap_ratio=0.4):
+def concentric_shells(
+    count: int = 1, dimensionality: int = 2, levels: int = 2, gap_ratio: float = 0.4
+) -> npt.NDArray[np.float64]:
     a = np.random.choice(a=range(levels), size=count)
     width = 1 / (levels * (gap_ratio + 1))
     gap = width * gap_ratio
@@ -33,7 +36,7 @@ def concentric_shells(count=1, dimensionality=2, levels=2, gap_ratio=0.4):
     return X
 
 
-def cross(count=1, dimensionality=2):
+def cross(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     sgn = np.random.choice(a=[False, True], size=(count, dimensionality - 1))
     low = 0.2
     high = 0.8
@@ -44,7 +47,7 @@ def cross(count=1, dimensionality=2):
     return X
 
 
-def curve(count=1, dimensionality=2):
+def curve(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     low = 0.05
     high = 0.95
     x = np.random.uniform(low=low, high=high, size=(count, 1))
@@ -57,7 +60,7 @@ def curve(count=1, dimensionality=2):
     return X
 
 
-def stripes(count=1, dimensionality=2):
+def stripes(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     b = np.random.choice(a=[-0.5, 0.0, 0.5], size=(count, 1))
     low = 0.0
     high = 0.5

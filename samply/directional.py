@@ -1,8 +1,11 @@
 import numpy as np
+import numpy.typing as npt
 from sklearn import neighbors
 
 
-def uniform(count=1, dimensionality=2):
+def uniform(
+    count: int = 1, dimensionality: int = 2
+) -> npt.NDArray[np.float64] | npt.NDArray[np.int_]:
     if dimensionality == 1:
         return np.array([[-1], [1]])
 
@@ -16,13 +19,13 @@ def uniform(count=1, dimensionality=2):
 
 
 def cvt(
-    count=1,
-    dimensionality=2,
-    max_iterations=1000000,
-    epsilon=1e-6,
-    verbose=False,
-    update_size=10000,
-):
+    count: int = 1,
+    dimensionality: int = 2,
+    max_iterations: int = 1000000,
+    epsilon: float = 1e-6,
+    verbose: bool = False,
+    update_size: int = 10000,
+) -> npt.NDArray[np.float64]:
     points = uniform(count, dimensionality)
     nn = neighbors.NearestNeighbors(n_neighbors=1)
     nn.fit(points)

@@ -1,7 +1,10 @@
 import numpy as np
+import numpy.typing as npt
 
 
-def nullspace(A, atol=1e-13, rtol=0):
+def nullspace(
+    A: npt.ArrayLike, atol: float = 1e-13, rtol: float = 0
+) -> npt.NDArray[np.inexact]:
     """Compute an approximate basis for the nullspace of A.
 
     The algorithm used by this function is based on the singular value

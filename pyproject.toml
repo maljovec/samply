@@ -41,16 +41,11 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
 
-[tool.mypy]
-ignore_missing_imports = true
-show_error_codes = true
-show_error_context = true
-show_traceback = true
-strict = false
-strict_optional = false
-implicit_reexport = true
-allow_redefinition = true
-files = "samply"
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = ["samply"]
 
 [tool.pytest.ini_options]
 addopts = [
@@ -64,5 +59,8 @@ testpaths = ["samply/tests"]
 
 [tool.setuptools]
 packages = ["samply"]
+
+[tool.setuptools.package-data]
+samply = ["py.typed"]
 
 [tool.setuptools_scm]
