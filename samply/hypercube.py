@@ -99,7 +99,7 @@ def halton(
     count: int = 1, dimensionality: int = 2, seed: int = 0
 ) -> npt.NDArray[np.float64]:
     sequencer = ghalton.GeneralizedHalton(dimensionality, seed)
-    return np.array(sequencer.get(count))
+    return np.array(sequencer.get(count), dtype=float).reshape(count, dimensionality)
 
 
 # def distinct_mixture(count, dimensionality):

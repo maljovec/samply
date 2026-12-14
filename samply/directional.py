@@ -3,11 +3,9 @@ import numpy.typing as npt
 from sklearn import neighbors
 
 
-def uniform(
-    count: int = 1, dimensionality: int = 2
-) -> npt.NDArray[np.float64] | npt.NDArray[np.int_]:
+def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     if dimensionality == 1:
-        return np.array([[-1], [1]])
+        return np.array([[-1.0], [1.0]])
 
     samples = np.zeros((count, dimensionality))
     for i in range(count):
