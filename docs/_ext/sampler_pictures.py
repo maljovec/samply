@@ -13,9 +13,9 @@ higher dimensions is not obvious from a 2-D scatter, a second, supporting plot
 
 import importlib
 
-import ghalton
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.stats import qmc
 from sphinx.util import logging
 
 import samply
@@ -328,7 +328,7 @@ HALTON_DIMENSIONS = 20
 
 def _halton_projections(fig):
     """Compare the last two coordinates of plain and generalized Halton points."""
-    plain = np.array(ghalton.Halton(HALTON_DIMENSIONS).get(300))
+    plain = qmc.Halton(HALTON_DIMENSIONS, scramble=False).random(300)
     generalized = samply.hypercube.halton(300, HALTON_DIMENSIONS)
     for i, (title, x) in enumerate(
         (("plain Halton", plain), ("samply.hypercube.halton", generalized))
