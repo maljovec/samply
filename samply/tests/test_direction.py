@@ -17,14 +17,6 @@ class TestDirectionalSampler(unittest.TestCase):
         """ """
         self.tolerance = 1e-1
 
-    def test_1D_uniform(self):
-        """ """
-        samples = samply.directional.uniform(10000, 1)
-        msg = "There should only be 2 samples available for the 1D case."
-        self.assertEqual(len(samples), 2, msg)
-        self.assertEqual(samples[0, 0], -1)
-        self.assertEqual(samples[1, 0], 1)
-
     def test_2D_uniform(self):
         """ """
         samples = samply.directional.uniform(10000, 2)

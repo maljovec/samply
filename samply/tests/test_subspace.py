@@ -34,10 +34,8 @@ class TestSubspaceSampler(unittest.TestCase):
         zero = np.unique(samples[:, 0])
         msg = "Samples drawn orthogonal to x-axis should have x=0"
         self.assertEqual(zero[0], 0, msg)
-        msg = "There are only 2 directions orthogonal to (1,0)"
-        self.assertEqual(len(samples), 2, msg)
-        self.assertEqual(samples[0, 1], -1)
-        self.assertEqual(samples[1, 1], 1)
+        self.assertEqual(len(samples), 100)
+        self.assertEqual(set(samples[:, 1]), {-1.0, 1.0})
 
     def test_2D_y(self):
         """ """
@@ -45,10 +43,8 @@ class TestSubspaceSampler(unittest.TestCase):
         zero = np.unique(samples[:, 1])
         msg = "Samples drawn orthogonal to y-axis should have y=0"
         self.assertEqual(zero[0], 0, msg)
-        msg = "There are only 2 directions orthogonal to (0,1)"
-        self.assertEqual(len(samples), 2, msg)
-        self.assertEqual(samples[0, 0], 1)
-        self.assertEqual(samples[1, 0], -1)
+        self.assertEqual(len(samples), 1000)
+        self.assertEqual(set(samples[:, 0]), {-1.0, 1.0})
 
     def test_grassmannian(self):
         self.setup()

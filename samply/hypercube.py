@@ -35,6 +35,20 @@ def cvt(
     verbose: bool = False,
     update_size: int = 10000,
 ) -> npt.NDArray[np.float64]:
+    """Sample a centroidal Voronoi tessellation of the unit hypercube.
+
+    Generators start uniformly at random and are moved toward random query
+    points until the sum of squared moves of the most recently moved generator
+    falls below ``epsilon**2``, or ``max_iterations`` is reached.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array; empty when ``count`` is 0.
+    """
+    if count == 0:
+        return np.empty((0, dimensionality))
+
     points = np.random.uniform(0, 1, size=(count, dimensionality))
     nn = neighbors.NearestNeighbors(n_neighbors=1)
     nn.fit(points)
@@ -56,7 +70,7 @@ def cvt(
 
         px = np.array(points[closest])
         points[closest] = (ji[closest] * px + p) / (ji[closest] + 1)
-        sumdiff = np.sum(px - points[closest]) ** 2
+        sumdiff = np.sum((px - points[closest]) ** 2)
 
         if i % update_size == 0:
             nn.fit(points)
