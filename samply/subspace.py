@@ -78,9 +78,6 @@ def orthogonal_ball(
 
     pseudoSamples = ball.uniform(count, dimensionality - 1)
 
-    # In case the sampler overrides the user's count, make sure this is
-    # the size of pseudoSamples, since the case where D=1 and the sampler
-    # is directional, we only have two options (backward and forward)
     samples = np.zeros((len(pseudoSamples), dimensionality))
     for i, Xi in enumerate(pseudoSamples):
         samples[i, :] = np.dot(Xi, subspace_basis)
@@ -95,11 +92,8 @@ def orthogonal_directional(
     dimensionality = len(vector)
     subspace_basis = _orthogonal_complement(vector)
 
-    pseudoSamples = directional.uniform(count, dimensionality - 1)
+    pseudoSamples = directional._random_directions(count, dimensionality - 1)
 
-    # In case the sampler overrides the user's count, make sure this is
-    # the size of pseudoSamples, since the case where D=1 and the sampler
-    # is directional, we only have two options (backward and forward)
     samples = np.zeros((len(pseudoSamples), dimensionality))
     for i, Xi in enumerate(pseudoSamples):
         samples[i, :] = np.dot(Xi, subspace_basis)

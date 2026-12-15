@@ -12,10 +12,10 @@ def _seed():
 
 
 def test_directional_uniform_1d_is_float():
-    samples = samply.directional.uniform(10, 1)
+    samples = samply.directional.uniform(2, 1)
 
     assert samples.dtype == np.float64
-    np.testing.assert_array_equal(samples, [[-1.0], [1.0]])
+    np.testing.assert_array_equal(np.sort(samples, axis=0), [[-1.0], [1.0]])
 
 
 @pytest.mark.parametrize("count", [0, 1, 5])
