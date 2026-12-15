@@ -66,18 +66,20 @@ of the domain you are interested in:
 * ball - The n-dimensional solid unit ball
 * directional - The space of unit length directions in n-dimensional space. You can also consider this a sampling of the boundary of the n-dimensional unit ball.
 * hypercube - The n-dimensional solid unit hypercube :math:`x \\in [0,1]^n`.
-* subspace - Sampling a n-1-dimensional subspace orthogonal to a unit vector or sampling the Grassmanian Atlas of projections from a dimension n to a lower dimension m.
-* shape - a collection of (n-1)-manifold and non-manifold shapes embedded in an n dimensional space. For now these must all be sampled using a uniform distribution.
+* subspace - Sampling the (n-1)-dimensional subspace orthogonal to a vector or sampling the Grassmannian Atlas of projections from a dimension n to a lower dimension m.
+* shape - a collection of test shapes in the n-dimensional unit hypercube: solid spherical shells, and thin, noisy bands around a cross, a curve and parallel stripes. The cross is non-manifold where its branches meet. For now these must all be sampled using a uniform distribution.
 
 Within each module is a list of ways to fill the space of the samples.
 Note, that not all of the methods listed below are applicable to the modules
 listed above. They include:
 
-* Uniform - a random, uniform distribution of points (available for ball, directional, hypercube, subspace, and shape)
+* Uniform - a random, uniform distribution of points (available for ball, directional, hypercube, subspace (orthogonal_ball and orthogonal_directional), and shape)
+* Grid - a regular grid of points (available for hypercube)
 * Normal - a Gaussian distribution of points (available for hypercube)
 * Multimodal - a mixture of Gaussian distributions of points (available for hypercube)
 * CVT - an approximate centroidal Voronoi tessellation of the points constrained to the given space (available for hypercube and directional)
 * LHS - a Latin hypercube sampling design of points constrained to the space (available for hypercube)
+* Halton - a deterministic, low-discrepancy sequence of points (available for hypercube)
 
 The python CVT code is adapted from a C++ implementation provided by
 Carlos Correa. The Grassmannian sampler is adapted from code from Shusen

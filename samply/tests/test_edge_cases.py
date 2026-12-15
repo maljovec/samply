@@ -165,3 +165,62 @@ def test_cvt_unchanged_without_convergence_test(cvt, expected):
     samples = cvt(4, 2, max_iterations=50, epsilon=0, update_size=10)
 
     np.testing.assert_allclose(samples, expected)
+
+
+# Small mismatches between the samplers and their docs (samply#46)
+
+
+@pytest.mark.parametrize(
+    ("count", "dimensionality", "per_axis"),
+    [(100, 2, 10), (1000, 3, 10), (3125, 5, 5), (7776, 5, 6), (32768, 5, 8)],
+)
+def test_grid_is_complete_for_perfect_powers(count, dimensionality, per_axis):
+    samples = samply.hypercube.grid(count, dimensionality)
+
+    assert samples.shape == (count, dimensionality)
+    for axis in samples.T:
+        np.testing.assert_allclose(np.unique(axis), np.linspace(0, 1, per_axis))
+
+
+@pytest.mark.parametrize(("count", "per_axis"), [(0, 0), (1, 1), (10, 4), (17, 5)])
+def test_grid_rounds_other_counts_up(count, per_axis):
+    samples = samply.hypercube.grid(count, 2)
+
+    assert samples.shape == (count, 2)
+    assert len(np.unique(samples[:, 0])) == min(per_axis, count)
+
+
+def test_multimodal_needs_a_covariance_per_mean():
+    means = [[0.1, 0.1], [0.2, 0.2], [0.3, 0.3], [0.4, 0.4]]
+    with pytest.raises(ValueError, match="one covariance matrix per mean"):
+        samply.hypercube.multimodal(10, 2, means=means)
+
+
+@pytest.mark.parametrize(
+    "vectors", [[[3.0, 4.0], [1.0, 0.0]], [[-1.0, 2.0, 2.0], [0, 1, 0], [0, 0, 1]]]
+)
+def test_orthogonalize_keeps_the_first_row(vectors):
+    basis = samply.subspace.orthogonalize(vectors)
+
+    first = np.asarray(vectors[0])
+    np.testing.assert_allclose(basis[0], first / np.linalg.norm(first))
+    np.testing.assert_allclose(basis @ basis.T, np.eye(len(basis)), atol=1e-12)
+
+
+def test_grassmannian_unchanged():
+    np.random.seed(0)
+    expected = [np.linalg.qr(np.random.randn(4, 4))[0][:, :2] for _ in range(3)]
+    np.random.seed(0)
+    samples = samply.subspace.grassmannian(3, 4, 2)
+
+    for sample, basis in zip(samples, expected, strict=True):
+        np.testing.assert_allclose(sample, basis)
+
+
+def test_multimodal_uses_the_given_covariances():
+    np.random.seed(0)
+    means = [[0.2, 0.2], [0.8, 0.8]]
+    covariances = [np.zeros((2, 2)), np.zeros((2, 2))]
+    samples = samply.hypercube.multimodal(20, 2, means=means, covariances=covariances)
+
+    assert {tuple(point) for point in samples} == {(0.2, 0.2), (0.8, 0.8)}
