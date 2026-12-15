@@ -62,3 +62,10 @@ def test_cvt_stops_only_once_every_generator_settles(monkeypatch):
         if settled:
             break
     np.testing.assert_allclose(samples, [expected, [-1.0, 0.0]])
+
+
+def test_cvt_reports_convergence(capsys):
+    # In 1-D the two generators are -1 and 1, and every query lands on one of
+    # them, so nothing moves and the first round converges
+    samply.directional.cvt(2, 1, update_size=10, verbose=True)
+    assert "Converged at 10 " in capsys.readouterr().out
