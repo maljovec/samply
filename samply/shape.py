@@ -10,9 +10,24 @@ import samply.directional
 # I don't think this is right or generalizable.
 
 
+def _shell_radii(
+    low: float, high: float, dimensionality: int, count: int
+) -> npt.NDArray[np.float64]:
+    """Draw radii so points are uniform in volume between ``low`` and ``high``."""
+    u = np.random.uniform(size=(count, 1))
+    return (low**dimensionality + u * (high**dimensionality - low**dimensionality)) ** (
+        1.0 / dimensionality
+    )
+
+
 def shell(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
-    directions = samply.directional.uniform(count, dimensionality)
-    r = np.random.uniform(low=0.5, high=1, size=(count, 1))
+    """Sample points uniformly by volume from a spherical shell in the unit cube.
+
+    The shell is centered at 0.5 with inner radius 0.25 and outer radius 0.5,
+    and radii are drawn so the points are uniform in the shell's volume.
+    """
+    directions = samply.directional._random_directions(count, dimensionality)
+    r = _shell_radii(0.5, 1.0, dimensionality, count)
     X = ((r * directions) + 1) / 2.0
     return X
 
@@ -20,6 +35,11 @@ def shell(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
 def concentric_shells(
     count: int = 1, dimensionality: int = 2, levels: int = 2, gap_ratio: float = 0.4
 ) -> npt.NDArray[np.float64]:
+    """Sample points from ``levels`` concentric spherical shells in the unit cube.
+
+    Each point picks a shell at random, and radii are drawn so the points are
+    uniform in the volume of their shell.
+    """
     a = np.random.choice(a=range(levels), size=count)
     width = 1 / (levels * (gap_ratio + 1))
     gap = width * gap_ratio
@@ -28,10 +48,10 @@ def concentric_shells(
     for i in range(levels):
         high = low + width
         mask = np.where(a == i)[0]
-        r[mask] = np.random.uniform(low=low, high=high, size=(len(mask), 1))
+        r[mask] = _shell_radii(low, high, dimensionality, len(mask))
         low = high + gap
 
-    directions = samply.directional.uniform(count, dimensionality)
+    directions = samply.directional._random_directions(count, dimensionality)
     X = ((r * directions) + 1) / 2.0
     return X
 
