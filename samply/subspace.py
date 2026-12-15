@@ -19,13 +19,34 @@ def orthogonalize(vectors: npt.ArrayLike) -> npt.NDArray[np.floating]:
     return Q.T
 
 
+def _orthogonal_complement(
+    vector: Sequence[float] | npt.NDArray[np.floating],
+) -> npt.NDArray[np.floating]:
+    """Return an orthonormal basis (as rows) of the complement of ``vector``."""
+    dimensionality = len(vector)
+    nonzero = np.flatnonzero(vector)
+    if len(nonzero) == 0:
+        raise ValueError("Could not construct valid subspace.")
+
+    # Pair the vector with every standard basis vector except one along which
+    # it is nonzero, so the d vectors are linearly independent.
+    identity = np.delete(np.eye(dimensionality), nonzero[-1], axis=0)
+    vectors = np.vstack((vector, identity))
+    subspace_basis = orthogonalize(vectors)[1:]
+    if len(subspace_basis) == 0:
+        raise ValueError("Could not construct valid subspace.")
+    return subspace_basis
+
+
 def grassmannian(
     count: int = 1, data_dimensionality: int = 2, target_dimensionality: int = 2
 ) -> list[npt.NDArray[np.float64]]:
     """ """
-    basis = np.zeros((data_dimensionality, target_dimensionality))
-    basis[0, 0] = 1
-    basis[1, 1] = 1
+    if not 1 <= target_dimensionality <= data_dimensionality:
+        raise ValueError(
+            "target_dimensionality must be between 1 and data_dimensionality."
+        )
+    basis = np.eye(data_dimensionality, target_dimensionality)
     samples = []
     # Using Shusen's notation from:
     # http://www.sci.utah.edu/~shusenl/publications/EuroVis-Grassmannian.pdf
@@ -53,19 +74,7 @@ def orthogonal_ball(
 ) -> npt.NDArray[np.float64]:
     """ """
     dimensionality = len(vector)
-    subspace_basis = []
-
-    if vector[-1] != 0:
-        identity = np.eye(dimensionality - 1, dimensionality)
-    else:
-        idx = np.nonzero(vector)[0]
-        identity = np.eye(dimensionality, dimensionality)
-        identity = np.delete(identity, idx, axis=0)
-
-    vectors = np.vstack((vector, identity))
-    subspace_basis = orthogonalize(vectors)[1:]
-    if len(subspace_basis) == 0:
-        raise ValueError("Could not construct valid subspace.")
+    subspace_basis = _orthogonal_complement(vector)
 
     pseudoSamples = ball.uniform(count, dimensionality - 1)
 
@@ -84,19 +93,7 @@ def orthogonal_directional(
 ) -> npt.NDArray[np.float64]:
     """ """
     dimensionality = len(vector)
-    subspace_basis = []
-
-    if vector[-1] != 0:
-        identity = np.eye(dimensionality - 1, dimensionality)
-    else:
-        idx = np.nonzero(vector)[0]
-        identity = np.eye(dimensionality, dimensionality)
-        identity = np.delete(identity, idx, axis=0)
-
-    vectors = np.vstack((vector, identity))
-    subspace_basis = orthogonalize(vectors)[1:]
-    if len(subspace_basis) == 0:
-        raise ValueError("Could not construct valid subspace.")
+    subspace_basis = _orthogonal_complement(vector)
 
     pseudoSamples = directional.uniform(count, dimensionality - 1)
 
