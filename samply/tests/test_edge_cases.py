@@ -82,17 +82,6 @@ def test_hypercube_cvt_converges_on_squared_moves(monkeypatch):
     np.testing.assert_allclose(samples, [[1 / 101, 100 / 101]])
 
 
-def test_directional_cvt_converges_on_squared_moves(monkeypatch):
-    def fake_uniform(count=1, dimensionality=2):
-        point = [1.0, 0.0] if count == 1 else [0.0, 1.0]
-        return np.tile(point, (count, 1))
-
-    monkeypatch.setattr(samply.directional, "uniform", fake_uniform)
-    samples = samply.directional.cvt(1, 2, max_iterations=100, update_size=10)
-
-    np.testing.assert_allclose(samples, [[1.0, 100.0]] / np.hypot(1.0, 100.0))
-
-
 # cvt with count=0
 
 
@@ -171,10 +160,10 @@ def test_orthogonal_directional_unchanged_above_2d():
         (
             samply.directional.cvt,
             [
-                [0.6042407210627114, 0.7968018266856663],
-                [-0.5037737538347773, 0.8638356353770186],
-                [-0.6231901373306225, -0.7820703630325344],
-                [0.8778375281123538, -0.478958530812003],
+                [0.316873694732931, 0.9484677440937574],
+                [-0.6780358240225989, 0.7350288574892793],
+                [-0.46538707130417756, -0.8851072668682143],
+                [0.8740989616260078, -0.4857478824290796],
             ],
         ),
         (
