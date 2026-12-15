@@ -1,0 +1,59 @@
+Choosing a sampler
+==================
+
+samply's samplers fall into two groups. The space-filling designs in
+:mod:`samply.hypercube`, :mod:`samply.ball`, :mod:`samply.directional` and
+:mod:`samply.subspace` place points to cover a space, for experiments,
+integration or search. The synthetic test data in :mod:`samply.shape`, plus
+:func:`samply.hypercube.normal` and :func:`samply.hypercube.multimodal`, are
+fixed shapes and clusters built as test sets for topology and clustering
+experiments; they are not designs for covering a space.
+
+The figures below compare the designs as the dimension grows, averaged over a
+few seeds.
+
+Points in the hypercube
+-----------------------
+
+Each design is measured against the same number of uniform random points, so
+a value below 1 on the left and right, or above 1 in the middle, beats random.
+Discrepancy measures how evenly the points fill the cube, the closest pair
+shows clumps, and the largest empty gap shows holes.
+
+.. plot::
+   :caption: 256 points from each hypercube design, relative to 256 uniform
+      random points.
+
+   import sampler_comparison
+   sampler_comparison.hypercube()
+
+* :func:`~samply.hypercube.halton` is the most even by discrepancy in every
+  dimension, and it can be extended by asking for more points.
+* :func:`~samply.hypercube.lhs` guarantees evenly spread one-dimensional
+  projections, but not much more: it clumps and leaves holes about as often as
+  random points do.
+* :func:`~samply.hypercube.cvt` keeps points farthest apart and leaves the
+  smallest holes, by a wide margin in low dimensions. In five dimensions and up
+  it is less even
+  than random points by discrepancy, because each point moves to the center of
+  its region, which pulls points in from the faces and corners where most of
+  the volume of a high-dimensional cube lies.
+* By 20 dimensions, a few hundred points from any design look much like random
+  points: covering a high-dimensional space evenly takes far more points.
+
+:func:`~samply.hypercube.grid` is left out, since it only makes a complete grid
+when the number of points is a perfect power of the dimension.
+
+Directions
+----------
+
+.. plot::
+   :caption: 100 directions from each directional sampler, as angles.
+
+   import sampler_comparison
+   sampler_comparison.directional()
+
+:func:`~samply.directional.cvt` keeps directions farther apart and leaves
+smaller gaps than :func:`~samply.directional.uniform` in every dimension. As
+with points in the hypercube, the advantage shrinks as the dimension grows, and
+in high dimensions any two random directions are already nearly orthogonal.

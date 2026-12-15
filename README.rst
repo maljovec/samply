@@ -61,7 +61,9 @@ dimensional data from domains including:
 
 A Collection of Space-filling Sampling Designs for Arbitrary Dimensions.
 The API is structured such that the top level packages represent the shape
-of the domain you are interested in:
+of the domain you are interested in. All of them are space-filling designs
+except shape, and normal and multimodal in hypercube, which are synthetic
+test data sets built for topology and clustering experiments:
 
 * ball - The n-dimensional solid unit ball
 * directional - The space of unit length directions in n-dimensional space. You can also consider this a sampling of the boundary of the n-dimensional unit ball.
@@ -75,8 +77,8 @@ listed above. They include:
 
 * Uniform - a random, uniform distribution of points (available for ball, directional, hypercube, subspace (orthogonal_ball and orthogonal_directional), and shape)
 * Grid - a regular grid of points (available for hypercube)
-* Normal - a Gaussian distribution of points (available for hypercube)
-* Multimodal - a mixture of Gaussian distributions of points (available for hypercube)
+* Normal - a fixed Gaussian test set centered in the hypercube (available for hypercube)
+* Multimodal - a mixture of Gaussian clusters as a test set (available for hypercube)
 * CVT - an approximate centroidal Voronoi tessellation of the points constrained to the given space (available for hypercube and directional)
 * LHS - a Latin hypercube sampling design of points constrained to the space (available for hypercube)
 * Halton - a deterministic, low-discrepancy sequence of points (available for hypercube)
