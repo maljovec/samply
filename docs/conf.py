@@ -1,6 +1,11 @@
 """Sphinx configuration for the samply documentation."""
 
 import importlib.metadata
+import sys
+from pathlib import Path
+
+# Local extensions
+sys.path.insert(0, str(Path(__file__).parent / "_ext"))
 
 project = "samply"
 author = "Dan Maljovec"
@@ -15,6 +20,7 @@ extensions = [
     "sphinx.ext.mathjax",
     "sphinx.ext.napoleon",
     "sphinx.ext.viewcode",
+    "sampler_pictures",
 ]
 
 master_doc = "index"
@@ -24,3 +30,8 @@ autodoc_member_order = "bysource"
 
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]
+
+# Figures drawn by the sampler_pictures extension
+plot_formats = [("png", 100), ("hires.png", 200)]
+plot_html_show_source_link = False
+plot_html_show_formats = False
