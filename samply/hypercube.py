@@ -58,7 +58,11 @@ def grid(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     npt.NDArray[np.float64]
         A ``(count, dimensionality)`` array of grid points.
     """
-    numPoints = np.ceil(count ** (1.0 / dimensionality)).astype("int")
+    # Taking the ceiling of the root overshoots perfect powers whose root
+    # lands just above an integer, such as 3125 in 5-D
+    numPoints = round(count ** (1.0 / dimensionality))
+    while numPoints**dimensionality < count:
+        numPoints += 1
     temp = np.meshgrid(
         *[np.linspace(0, 1, numPoints)[:] for i in range(dimensionality)]
     )
@@ -299,6 +303,11 @@ def multimodal(
     -------
     npt.NDArray[np.float64]
         A ``(count, dimensionality)`` array of points in the unit hypercube.
+
+    Raises
+    ------
+    ValueError
+        If there are fewer covariance matrices than means.
     """
     if means is None:
         means = []
@@ -311,6 +320,12 @@ def multimodal(
         covariances.append(0.0125 * np.eye(dimensionality))
         covariances.append(0.001 * np.eye(dimensionality))
         covariances.append(0.001 * np.eye(dimensionality))
+
+    if len(covariances) < len(means):
+        raise ValueError(
+            f"multimodal needs one covariance matrix per mean, but got "
+            f"{len(covariances)} for {len(means)} means."
+        )
 
     X = np.zeros((count, dimensionality))
     a = np.random.choice(a=range(len(means)), size=count)

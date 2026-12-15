@@ -16,6 +16,9 @@ def orthogonalize(vectors: npt.ArrayLike) -> npt.NDArray[np.floating]:
     """
     A = np.array(vectors).T
     Q, R = np.linalg.qr(A)
+    # QR may negate the first column; flip it back so it keeps its direction
+    if R[0, 0] < 0:
+        Q[:, 0] = -Q[:, 0]
     return Q.T
 
 
@@ -85,18 +88,9 @@ def grassmannian(
     #   (Section 3.1 Uniform Sampling)
     for _ in range(count):
         S = np.random.randn(data_dimensionality, data_dimensionality)
-        Q, R = np.linalg.qr(S)
-        # T = np.dot(Q,(np.diag(np.sign(np.diag(R)))))
-        # Shorthand: we can exploit numpy's default broadcast
-        # multiplication behavior to cut off a few cycles.
-        T = Q * np.sign(np.diag(R))
-        # I have no idea why this works, but Shusen's code also does it.
-        # His explanation says something completely different, but maybe he
-        # changed his mind? I would really like this to be more clear.
-        # Why does flipping the sign of an arbitrary column ensure this?
-        if np.linalg.det(T) < 0:
-            cols = T.shape[1]
-            T[:, int(cols / 2)] = -T[:, int(cols / 2)]
+        # The first columns of Q span the same subspace as those of S, which
+        # is uniform on the Grassmannian; their signs don't matter.
+        Q, _ = np.linalg.qr(S)
         samples.append(np.dot(Q, basis))
     return samples
 
