@@ -6,14 +6,19 @@ autodoc hands each function's docstring to :func:`add_picture`, which appends a
 the code as it is; the docstrings themselves stay unchanged.
 
 Each picture is a demonstration: a small, well-behaved case that shows the
-sampler's strategy, drawn from a fixed seed.
+sampler's strategy, drawn from a fixed seed. Where a sampler's behavior in
+higher dimensions is not obvious from a 2-D scatter, a second, supporting plot
+(see ``SUPPORTING``) shows it, drawn by :func:`draw_supporting`.
 """
 
 import importlib
 
+import ghalton
 import matplotlib.pyplot as plt
 import numpy as np
 from sphinx.util import logging
+
+import samply
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +203,203 @@ PICTURES = {
 }
 
 
+def _radial_histograms(ax, sample, density, dimensions, radius):
+    """Histogram distances from the center against their theoretical density.
+
+    ``sample(count, d)`` returns points centered on the origin and ``density(r,
+    d)`` is the density of their distance ``r`` from it, both relative to the
+    outer ``radius``.
+    """
+    r = np.linspace(0, 1, 400)
+    for i, d in enumerate(dimensions):
+        distances = np.linalg.norm(sample(4000, d), axis=1) / radius
+        ax.hist(
+            distances,
+            bins=50,
+            range=(0, 1),
+            density=True,
+            histtype="step",
+            color=f"C{i}",
+            label=f"{d}-D",
+        )
+        ax.plot(r, density(r, d), color=f"C{i}", ls="--", lw=1)
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("distance from the center / outer radius")
+    ax.set_ylabel("density")
+    ax.legend(title="histogram vs. theory (dashed)", loc="upper left")
+
+
+def _shell_density(r, d, low, high):
+    """Density of the distance of points uniform in volume between radii."""
+    inside = (r >= low) & (r <= high)
+    return np.where(inside, d * r ** (d - 1) / (high**d - low**d), 0.0)
+
+
+def _ball_radii(fig):
+    _radial_histograms(
+        fig.add_subplot(),
+        lambda n, d: samply.ball.uniform(n, d),
+        lambda r, d: d * r ** (d - 1),
+        (2, 5, 20),
+        radius=1.0,
+    )
+
+
+def _shell_radii(fig):
+    _radial_histograms(
+        fig.add_subplot(),
+        lambda n, d: samply.shape.shell(n, d) - 0.5,
+        lambda r, d: _shell_density(r, d, 0.5, 1.0),
+        (2, 5, 20),
+        radius=0.5,
+    )
+
+
+def _concentric_shell_radii(fig):
+    # The defaults: two shells, each 1 / 2.8 of the radius wide, with a gap
+    # 0.4 times that width at the center and between the shells.
+    width = 1 / 2.8
+    gap = 0.4 * width
+    shells = [(gap, gap + width), (2 * gap + width, 1.0)]
+    _radial_histograms(
+        fig.add_subplot(),
+        lambda n, d: samply.shape.concentric_shells(n, d) - 0.5,
+        # Each point picks either shell with equal probability.
+        lambda r, d: sum(_shell_density(r, d, *s) for s in shells) / len(shells),
+        (2, 5, 20),
+        radius=0.5,
+    )
+
+
+def _pairwise_angles(fig):
+    """Histogram the angles between random directions against theory."""
+    ax = fig.add_subplot()
+    theta = np.linspace(0, np.pi, 400)
+    for i, d in enumerate((2, 3, 10, 50)):
+        x = samply.directional.uniform(300, d)
+        cosines = (x @ x.T)[np.triu_indices(len(x), 1)]
+        angles = np.degrees(np.arccos(np.clip(cosines, -1, 1)))
+        ax.hist(
+            angles,
+            bins=60,
+            range=(0, 180),
+            density=True,
+            histtype="step",
+            color=f"C{i}",
+            label=f"{d}-D",
+        )
+        # The angle between two random directions has density proportional to
+        # sin(theta)**(d - 2).
+        weight = np.sin(theta) ** (d - 2)
+        ax.plot(
+            np.degrees(theta),
+            weight / (weight.sum() * (180 / (len(theta) - 1))),
+            color=f"C{i}",
+            ls="--",
+            lw=1,
+        )
+    ax.set_xlim(0, 180)
+    ax.set_xticks(range(0, 181, 45))
+    ax.set_xlabel("angle between two directions (degrees)")
+    ax.set_ylabel("density")
+    ax.legend(title="histogram vs. theory (dashed)", loc="upper left")
+
+
+LHS_DIMENSIONS = 6
+
+
+def _lhs_projections(fig):
+    """Show each coordinate of a higher-dimensional Latin hypercube."""
+    ax = fig.add_subplot()
+    x = samply.hypercube.lhs(GRID_LINES, LHS_DIMENSIONS)
+    for t in np.linspace(0, 1, GRID_LINES + 1):
+        ax.axvline(t, color="0.75", lw=0.6, zorder=0)
+    for j in range(LHS_DIMENSIONS):
+        ax.scatter(x[:, j], np.full(GRID_LINES, j + 1), s=30, color="C0")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(LHS_DIMENSIONS + 0.5, 0.5)
+    ax.set_yticks(range(1, LHS_DIMENSIONS + 1))
+    ax.set_xlabel("coordinate value")
+    ax.set_ylabel("dimension")
+
+
+HALTON_DIMENSIONS = 20
+
+
+def _halton_projections(fig):
+    """Compare the last two coordinates of plain and generalized Halton points."""
+    plain = np.array(ghalton.Halton(HALTON_DIMENSIONS).get(300))
+    generalized = samply.hypercube.halton(300, HALTON_DIMENSIONS)
+    for i, (title, x) in enumerate(
+        (("plain Halton", plain), ("samply.hypercube.halton", generalized))
+    ):
+        ax = fig.add_subplot(1, 2, i + 1)
+        _square(ax)
+        _scatter(ax, x[:, -2:])
+        ax.set_aspect("equal")
+        ax.set_title(title, fontsize="medium")
+        ax.set_xlabel(f"dimension {HALTON_DIMENSIONS - 1}")
+        ax.set_ylabel(f"dimension {HALTON_DIMENSIONS}")
+
+
+# Each supporting plot: a function that draws it on the figure, the figure size
+# if not the default, and its caption.
+SUPPORTING = {
+    "samply.ball.uniform": {
+        "draw": _ball_radii,
+        "caption": (
+            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
+            "Uniform in volume means a density proportional to the (d - 1)th power "
+            "of the distance, so in higher dimensions nearly every point lies close "
+            "to the surface."
+        ),
+    },
+    "samply.shape.shell": {
+        "draw": _shell_radii,
+        "caption": (
+            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
+            "Uniform in volume, the points crowd toward the outer radius as the "
+            "dimension grows."
+        ),
+    },
+    "samply.shape.concentric_shells": {
+        "draw": _concentric_shell_radii,
+        "caption": (
+            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
+            "Each shell gets half of the points, so the thinner inner shell is "
+            "denser, and within each shell the points crowd toward its outer "
+            "radius as the dimension grows."
+        ),
+    },
+    "samply.directional.uniform": {
+        "draw": _pairwise_angles,
+        "caption": (
+            "Angles between every pair of 300 random directions in 2, 3, 10 and "
+            "50 dimensions. In 2-D every angle is equally likely; in higher "
+            "dimensions random directions are almost always nearly orthogonal."
+        ),
+    },
+    "samply.hypercube.lhs": {
+        "draw": _lhs_projections,
+        "caption": (
+            f"Every coordinate of a {GRID_LINES}-point Latin hypercube in "
+            f"{LHS_DIMENSIONS}-D: in each dimension, each of the {GRID_LINES} "
+            "strata holds exactly one point."
+        ),
+    },
+    "samply.hypercube.halton": {
+        "draw": _halton_projections,
+        "figsize": (8, 4),
+        "caption": (
+            f"The last two coordinates of the first 300 points in "
+            f"{HALTON_DIMENSIONS}-D. The plain Halton sequence uses large, "
+            "nearby prime bases there and falls on a few parallel lines; the "
+            "generalized sequence's digit permutations break up those lines."
+        ),
+    },
+}
+
+
 def draw(name):
     """Draw the picture for the sampler with the fully qualified ``name``."""
     module_name, _, func_name = name.rpartition(".")
@@ -212,6 +414,15 @@ def draw(name):
         ax = fig.add_subplot()
         ax.set_aspect("equal")
     picture["frame"](ax, samples)
+    fig.tight_layout()
+
+
+def draw_supporting(name):
+    """Draw the supporting plot for the sampler with the fully qualified ``name``."""
+    supporting = SUPPORTING[name]
+    np.random.seed(SEED)
+    fig = plt.figure(figsize=supporting.get("figsize", (6, 4)))
+    supporting["draw"](fig)
     fig.tight_layout()
 
 
@@ -238,6 +449,17 @@ def add_picture(app, what, name, obj, options, lines):
             "",
         ]
     )
+    if name in SUPPORTING:
+        lines.extend(
+            [
+                ".. plot::",
+                f"   :caption: {SUPPORTING[name]['caption']}",
+                "",
+                "   from sampler_pictures import draw_supporting",
+                f"   draw_supporting({name!r})",
+                "",
+            ]
+        )
 
 
 def setup(app):

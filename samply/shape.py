@@ -25,6 +25,22 @@ def shell(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
 
     The shell is centered at 0.5 with inner radius 0.25 and outer radius 0.5,
     and radii are drawn so the points are uniform in the shell's volume.
+
+    Pick this for a test set with a hole in the middle, such as data whose
+    structure is a sphere rather than a blob. In higher dimensions most of the
+    shell's volume, and so most of its points, lies near its outer radius.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    dimensionality : int
+        The dimensionality of the space.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points in the unit hypercube.
     """
     directions = samply.directional._random_directions(count, dimensionality)
     r = _shell_radii(0.5, 1.0, dimensionality, count)
@@ -39,6 +55,30 @@ def concentric_shells(
 
     Each point picks a shell at random, and radii are drawn so the points are
     uniform in the volume of their shell.
+
+    The shells are separated by gaps, and the innermost shell surrounds a hole
+    of the same width at the center; the outermost shell reaches the faces of
+    the unit hypercube. Since every shell gets the same share of points, the
+    inner, smaller shells are more densely filled. Pick this for nested
+    clusters that no straight line or plane can separate, such as a test set
+    for clustering or classification.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    dimensionality : int
+        The dimensionality of the space.
+    levels : int
+        The number of shells.
+    gap_ratio : float
+        The width of each gap, including the hole at the center, as a fraction
+        of the width of a shell.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points in the unit hypercube.
     """
     a = np.random.choice(a=range(levels), size=count)
     width = 1 / (levels * (gap_ratio + 1))
@@ -57,6 +97,27 @@ def concentric_shells(
 
 
 def cross(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
+    """Sample points near the diagonals of the unit hypercube.
+
+    The first coordinate of each point is uniform in ``[0.2, 0.8]``. Every
+    other coordinate equals it plus uniform noise in ``[-0.1, 0.1]``, and is
+    then reflected to one minus itself with probability one half, independently
+    of the others, so the points lie in thin bands along the diagonals through
+    the center of the unit hypercube: an X in 2-D. Pick this for a
+    non-manifold test shape whose branches meet at a single point.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    dimensionality : int
+        The dimensionality of the space.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points.
+    """
     sgn = np.random.choice(a=[False, True], size=(count, dimensionality - 1))
     low = 0.2
     high = 0.8
@@ -68,6 +129,27 @@ def cross(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
 
 
 def curve(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
+    """Sample points near a sine-shaped curve.
+
+    The first coordinate of each point is uniform in ``[0.05, 0.95]``, and
+    every other coordinate is ``x + 0.5 * sin(2 * pi * x)`` of that first
+    coordinate ``x``, plus independent uniform noise in ``[-0.1, 0.1]``. The
+    points lie in a thin band around a curve that bends back and forth inside
+    the unit hypercube. Pick this for a nonlinear test shape that a straight
+    line fits poorly.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    dimensionality : int
+        The dimensionality of the space.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points.
+    """
     low = 0.05
     high = 0.95
     x = np.random.uniform(low=low, high=high, size=(count, 1))
@@ -81,6 +163,27 @@ def curve(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
 
 
 def stripes(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
+    """Sample points from three parallel diagonal stripes in the unit hypercube.
+
+    Each point picks one of three stripes at random. Every coordinate after
+    the first equals the first plus the stripe's offset (-0.5, 0 or 0.5) and
+    independent uniform noise in ``[-0.05, 0.05]``, clipped to ``[0, 1]``. The
+    stripes are parallel to the main diagonal and cover different stretches of
+    the first coordinate. Pick this for separate, parallel clusters, such as a
+    test set for clustering or classification.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    dimensionality : int
+        The dimensionality of the space.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points.
+    """
     b = np.random.choice(a=[-0.5, 0.0, 0.5], size=(count, 1))
     low = 0.0
     high = 0.5
