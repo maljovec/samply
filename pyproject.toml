@@ -29,6 +29,7 @@ dependencies = [
 [project.urls]
 Documentation = "https://samply.readthedocs.io/en/latest/"
 Source = "https://github.com/maljovec/samply"
+Changelog = "https://github.com/maljovec/samply/releases"
 
 [tool.bandit]
 skips = ["B101"]
