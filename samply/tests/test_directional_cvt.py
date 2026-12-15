@@ -1,5 +1,7 @@
 """Tests that samply.directional.cvt spreads directions evenly (samply#37)."""
 
+import logging
+
 import numpy as np
 import pytest
 
@@ -64,8 +66,10 @@ def test_cvt_stops_only_once_every_generator_settles(monkeypatch):
     np.testing.assert_allclose(samples, [expected, [-1.0, 0.0]])
 
 
-def test_cvt_reports_convergence(capsys):
+def test_cvt_logs_convergence(caplog):
+    caplog.set_level(logging.DEBUG, logger="samply")
     # In 1-D the two generators are -1 and 1, and every query lands on one of
     # them, so nothing moves and the first round converges
-    samply.directional.cvt(2, 1, update_size=10, verbose=True)
-    assert "Converged at 10 " in capsys.readouterr().out
+    samply.directional.cvt(2, 1, update_size=10)
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(m.startswith("Converged at 10 ") for m in messages)

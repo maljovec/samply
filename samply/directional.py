@@ -1,6 +1,11 @@
+import logging
+import warnings
+
 import numpy as np
 import numpy.typing as npt
 from sklearn import neighbors
+
+logger = logging.getLogger(__name__)
 
 
 def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
@@ -68,7 +73,7 @@ def cvt(
     dimensionality: int = 2,
     max_iterations: int = 1000000,
     epsilon: float = 1e-6,
-    verbose: bool = False,
+    verbose: bool | None = None,
     update_size: int = 10000,
 ) -> npt.NDArray[np.float64]:
     """Sample a centroidal Voronoi tessellation of the unit sphere.
@@ -80,12 +85,21 @@ def cvt(
     squared moves in a round falls below ``epsilon**2``, or after
     ``max_iterations`` query directions in all.
 
+    Progress is logged at DEBUG on the ``samply.directional`` logger. ``verbose``
+    is deprecated and does nothing; configure logging instead.
+
     Returns
     -------
     npt.NDArray[np.float64]
         A ``(count, dimensionality)`` array of unit vectors; empty when
         ``count`` is 0.
     """
+    if verbose is not None:
+        warnings.warn(
+            "verbose is deprecated; set the samply logger to DEBUG to see progress",
+            DeprecationWarning,
+            stacklevel=2,
+        )
     if count == 0:
         return np.empty((0, dimensionality))
 
@@ -100,8 +114,8 @@ def cvt(
     moves = np.zeros(count)
     i = 0
     while i < max_iterations:
-        if verbose and i > 0:
-            print("Iter {} err = {}".format(i, np.sqrt(np.max(moves))))
+        if i > 0:
+            logger.debug("Iter %d err = %g", i, np.sqrt(np.max(moves)))
 
         size = min(update_size, max_iterations - i)
         query_points = np.random.normal(size=(size, dimensionality))
@@ -120,15 +134,15 @@ def cvt(
         i += size
 
         if epsilon > 0 and np.max(moves) < epsilon**2:
-            if verbose:
-                print("Converged at {} err = {}".format(i, np.sqrt(np.max(moves))))
+            logger.debug("Converged at %d err = %g", i, np.sqrt(np.max(moves)))
             break
 
-    if verbose:
+    # The maximin distance costs a neighbor search, so skip it unless logged
+    if logger.isEnabledFor(logging.DEBUG):
         nn = neighbors.NearestNeighbors(n_neighbors=2)
         nn.fit(points)
         distances, _ = nn.kneighbors(points, return_distance=True)
         maximinDist = np.max(distances[:, 1])
 
-        print("maximin distance = {}".format(maximinDist))
+        logger.debug("maximin distance = %g", maximinDist)
     return points

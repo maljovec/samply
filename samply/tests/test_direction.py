@@ -42,7 +42,7 @@ class TestDirectionalSampler(unittest.TestCase):
         n_samples = 20
         n_validation = 100000
         D = 2
-        points = samply.directional.cvt(n_samples, D, verbose=True)
+        points = samply.directional.cvt(n_samples, D)
         deltas = np.fabs(np.linalg.norm(points, axis=1) - 1)
         msg = "A generated point does not lie on the sphere"
         self.assertLessEqual(np.max(deltas), 1e-6, msg)
