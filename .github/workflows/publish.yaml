@@ -1,50 +1,27 @@
 name: Release
 on:
-  workflow_run:
-    workflows: ["Test"]
-    branches: [main]
-    types:
-      - completed
+  push:
+    tags: ["v*"]
 jobs:
-  push_tag:
-    name: Push Tag
-    if: github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      new_tag: ${{ steps.tag_version.outputs.new_tag }}
-      new_version: ${{ steps.tag_version.outputs.new_version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          fetch-depth: 0
-      - name: Push tag
-        id: tag_version
-        uses: mathieudutour/github-tag-action@v7
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          commit_sha: ${{ github.event.workflow_run.head_sha }}
+  # Release only a tagged commit that passes the full test suite
+  tests:
+    uses: ./.github/workflows/test.yaml
 
   build:
-    needs: push_tag
-    if: needs.push_tag.outputs.new_tag != ''
+    needs: tests
     name: Build Distributions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.push_tag.outputs.new_tag }}
           fetch-depth: 0
           fetch-tags: true
       - uses: astral-sh/setup-uv@v10.4.2
       - name: Build sdist and wheel
         run: uv build
       - name: Check the built version matches the tag
-        env:
-          VERSION: ${{ needs.push_tag.outputs.new_version }}
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           ls dist
           test -f "dist/samply-${VERSION}.tar.gz"
           test -f "dist/samply-${VERSION}-py3-none-any.whl"
