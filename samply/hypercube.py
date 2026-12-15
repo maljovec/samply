@@ -1,3 +1,5 @@
+import logging
+import warnings
 from collections.abc import Sequence
 
 import ghalton
@@ -5,6 +7,8 @@ import numpy as np
 import numpy.typing as npt
 import pydoe
 from sklearn import neighbors
+
+logger = logging.getLogger(__name__)
 
 
 def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
@@ -94,7 +98,7 @@ def cvt(
     dimensionality: int = 2,
     max_iterations: int = 1000000,
     epsilon: float = 1e-6,
-    verbose: bool = False,
+    verbose: bool | None = None,
     update_size: int = 10000,
 ) -> npt.NDArray[np.float64]:
     """Sample a centroidal Voronoi tessellation of the unit hypercube.
@@ -121,9 +125,10 @@ def cvt(
     epsilon : float
         The convergence tolerance on the size of a move. With ``epsilon`` 0
         every one of the ``max_iterations`` moves is made.
-    verbose : bool
-        Whether to print the progress and, at the end, the largest distance
-        from a point to its nearest neighbor.
+    verbose : bool, optional
+        Deprecated and ignored. Progress, and at the end the largest distance
+        from a point to its nearest neighbor, are logged at DEBUG on the
+        ``samply.hypercube`` logger instead.
     update_size : int
         How many random query points to draw at a time. The nearest point to
         each query in a batch is found when the batch is drawn.
@@ -133,6 +138,12 @@ def cvt(
     npt.NDArray[np.float64]
         A ``(count, dimensionality)`` array; empty when ``count`` is 0.
     """
+    if verbose is not None:
+        warnings.warn(
+            "verbose is deprecated; set the samply logger to DEBUG to see progress",
+            DeprecationWarning,
+            stacklevel=2,
+        )
     if count == 0:
         return np.empty((0, dimensionality))
 
@@ -149,8 +160,8 @@ def cvt(
     sites = nn.kneighbors(query_points, return_distance=False)
 
     for i in range(max_iterations):
-        if verbose and i % update_size == 0 and i > 0:
-            print("Iter {} err = {}".format(i, np.sqrt(maxError)))
+        if i % update_size == 0 and i > 0:
+            logger.debug("Iter %d err = %g", i, np.sqrt(maxError))
 
         p = query_points[i % update_size]
         closest = sites[i % update_size]
@@ -178,17 +189,17 @@ def cvt(
                 maxError = error[closest]
 
             if maxError < epsilon**2:
-                if verbose:
-                    print("Converged at {} err = {}".format(i, np.sqrt(maxError)))
+                logger.debug("Converged at %d err = %g", i, np.sqrt(maxError))
                 break
 
-    if verbose:
+    # The maximin distance costs a neighbor search, so skip it unless logged
+    if logger.isEnabledFor(logging.DEBUG):
         nn = neighbors.NearestNeighbors(n_neighbors=2)
         nn.fit(points)
         distances, _ = nn.kneighbors(points, return_distance=True)
         maximinDist = np.max(distances[:, 1])
 
-        print("maximin distance = {}".format(maximinDist))
+        logger.debug("maximin distance = %g", maximinDist)
     return points
 
 

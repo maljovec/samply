@@ -16,7 +16,7 @@ class TestHypercubeSampler(unittest.TestCase):
         self.tolerance = 1e-1
 
     def n_dimension_cvt_validation(self, n_samples, n_validation, D):
-        points = samply.hypercube.cvt(n_samples, D, verbose=False)
+        points = samply.hypercube.cvt(n_samples, D)
         query_points = samply.hypercube.uniform(n_validation, D)
         nn = neighbors.NearestNeighbors(n_neighbors=1)
         nn.fit(points)
@@ -37,12 +37,6 @@ class TestHypercubeSampler(unittest.TestCase):
             self.tolerance,
             "Error ({}) exceeds tolerance {}".format(max_error, self.tolerance),
         )
-
-    def test_cvt_verbosity(self):
-        """ """
-        samples = samply.hypercube.cvt(10, 2, verbose=True)
-        self.assertEqual(10, samples.shape[0])
-        self.assertEqual(2, samples.shape[1])
 
     def test_2D_cvt_small(self):
         """ """
