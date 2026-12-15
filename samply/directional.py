@@ -6,6 +6,17 @@ from sklearn import neighbors
 def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     """Sample unit vectors uniformly at random from the unit sphere.
 
+    Every direction is equally likely: each sample is a normally distributed
+    vector scaled to unit length, so the points cover the surface of the unit
+    ball with no preferred direction. Pick this for random directions, such as
+    random search or perturbation directions; for directions that are spread
+    evenly rather than at random, see :func:`cvt`, and for directions
+    orthogonal to a given vector, see
+    :func:`samply.subspace.orthogonal_directional`.
+
+    In higher dimensions, two random directions are almost always nearly
+    orthogonal.
+
     Parameters
     ----------
     count : int

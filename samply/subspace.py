@@ -41,7 +41,39 @@ def _orthogonal_complement(
 def grassmannian(
     count: int = 1, data_dimensionality: int = 2, target_dimensionality: int = 2
 ) -> list[npt.NDArray[np.float64]]:
-    """ """
+    """Sample random subspaces uniformly from the Grassmannian.
+
+    The Grassmannian is the space of all ``target_dimensionality``-dimensional
+    subspaces through the origin of ``data_dimensionality``-dimensional space.
+    Each sample is an orthonormal basis of one such subspace, with every
+    subspace equally likely, following Section 3.1 (Uniform Sampling) of
+    Shusen Liu's EuroVis paper on the Grassmannian
+    (http://www.sci.utah.edu/~shusenl/publications/EuroVis-Grassmannian.pdf).
+    Pick this for random linear projections of high-dimensional data, for
+    example to look at it from many random 2-D viewpoints.
+
+    Parameters
+    ----------
+    count : int
+        The number of subspaces to sample.
+    data_dimensionality : int
+        The dimensionality of the space the subspaces live in.
+    target_dimensionality : int
+        The dimensionality of each subspace.
+
+    Returns
+    -------
+    list of npt.NDArray[np.float64]
+        ``count`` arrays of shape ``(data_dimensionality,
+        target_dimensionality)``, each with orthonormal columns spanning one
+        subspace.
+
+    Raises
+    ------
+    ValueError
+        If ``target_dimensionality`` is not between 1 and
+        ``data_dimensionality``.
+    """
     if not 1 <= target_dimensionality <= data_dimensionality:
         raise ValueError(
             "target_dimensionality must be between 1 and data_dimensionality."
@@ -72,7 +104,33 @@ def grassmannian(
 def orthogonal_ball(
     vector: Sequence[float] | npt.NDArray[np.floating], count: int = 1
 ) -> npt.NDArray[np.float64]:
-    """ """
+    """Sample points uniformly from the unit ball orthogonal to a vector.
+
+    The points are uniform in the unit ball of the hyperplane through the
+    origin that ``vector`` is normal to: a flat disk in 3-D. They are drawn
+    with :func:`samply.ball.uniform` one dimension down and mapped into the
+    hyperplane. Pick this for random offsets that leave the component along
+    ``vector`` unchanged, such as steps that stay on a level set of a linear
+    function whose gradient is ``vector``.
+
+    Parameters
+    ----------
+    vector : array_like
+        The normal of the hyperplane; it need not have unit length.
+    count : int
+        The number of points to sample.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, len(vector))`` array of points orthogonal to ``vector``,
+        with norms at most 1.
+
+    Raises
+    ------
+    ValueError
+        If ``vector`` is zero or has only one element.
+    """
     dimensionality = len(vector)
     subspace_basis = _orthogonal_complement(vector)
 
@@ -88,7 +146,33 @@ def orthogonal_ball(
 def orthogonal_directional(
     vector: Sequence[float] | npt.NDArray[np.floating], count: int = 1
 ) -> npt.NDArray[np.float64]:
-    """ """
+    """Sample unit vectors uniformly at random orthogonal to a vector.
+
+    Every unit vector orthogonal to ``vector`` is equally likely: a circle in
+    3-D, and only the two opposite directions perpendicular to ``vector`` in
+    2-D, each drawn as often as needed. Pick this for random directions that
+    leave the component along ``vector`` unchanged, such as search directions
+    along a level set of a function whose gradient is ``vector``.
+
+    Parameters
+    ----------
+    vector : array_like
+        The vector the directions are orthogonal to; it need not have unit
+        length.
+    count : int
+        The number of directions to sample.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, len(vector))`` array of unit vectors orthogonal to
+        ``vector``.
+
+    Raises
+    ------
+    ValueError
+        If ``vector`` is zero or has only one element.
+    """
     dimensionality = len(vector)
     subspace_basis = _orthogonal_complement(vector)
 
