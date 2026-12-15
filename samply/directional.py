@@ -73,9 +73,12 @@ def cvt(
 ) -> npt.NDArray[np.float64]:
     """Sample a centroidal Voronoi tessellation of the unit sphere.
 
-    Generators start from :func:`uniform` and are moved toward random query
-    directions until the sum of squared moves of the most recently moved
-    generator falls below ``epsilon**2``, or ``max_iterations`` is reached.
+    Generators start from :func:`uniform` and are refined in rounds of
+    ``update_size`` random query directions: each query goes to its nearest
+    generator, and each generator moves to the mean of itself and its queries,
+    projected back onto the sphere. Rounds stop once every generator's sum of
+    squared moves in a round falls below ``epsilon**2``, or after
+    ``max_iterations`` query directions in all.
 
     Returns
     -------
@@ -88,49 +91,38 @@ def cvt(
 
     points = uniform(count, dimensionality)
     nn = neighbors.NearestNeighbors(n_neighbors=1)
-    nn.fit(points)
 
-    ji = np.ones(count)
-    error = np.ones(count)
-    maxErrorId = -1
-    maxError = 0.0
+    # Each round is one step of a probabilistic Lloyd iteration: generators
+    # move to the centroids of their current Voronoi regions, estimated from
+    # this round's queries alone. A running mean over every query ever
+    # assigned would anchor generators to regions they left long ago and
+    # shrink each step like 1/n, freezing them before they spread evenly.
+    moves = np.zeros(count)
+    i = 0
+    while i < max_iterations:
+        if verbose and i > 0:
+            print("Iter {} err = {}".format(i, np.sqrt(np.max(moves))))
 
-    query_points = _random_directions(update_size, dimensionality)
-    sites = nn.kneighbors(query_points, return_distance=False)
+        size = min(update_size, max_iterations - i)
+        query_points = np.random.normal(size=(size, dimensionality))
+        query_points /= np.linalg.norm(query_points, axis=1, keepdims=True)
+        nn.fit(points)
+        sites = nn.kneighbors(query_points, return_distance=False)[:, 0]
 
-    for i in range(max_iterations):
-        if verbose and i % update_size == 0 and i > 0:
-            print("Iter {} err = {}".format(i, np.sqrt(maxError)))
+        sums = points.copy()
+        np.add.at(sums, sites, query_points)
+        norms = np.linalg.norm(sums, axis=1)
+        new_points = points.copy()
+        moved = norms > 0
+        new_points[moved] = sums[moved] / norms[moved, None]
+        moves = np.sum((new_points - points) ** 2, axis=1)
+        points = new_points
+        i += size
 
-        p = query_points[i % update_size]
-        closest = sites[i % update_size]
-
-        px = np.array(points[closest])
-        points[closest] = (ji[closest] * px + p) / (ji[closest] + 1)
-        sumdiff = np.sum((px - points[closest]) ** 2)
-
-        if i % update_size == 0:
-            nn.fit(points)
-            query_points = _random_directions(update_size, dimensionality)
-            sites = nn.kneighbors(query_points, return_distance=False)
-
-        ji[closest] = ji[closest] + 1
-
-        if epsilon > 0:
-            error[closest] = sumdiff
-
-            # Approximation of the max error without the need to
-            # traverse all of the points
-            if maxErrorId == closest:
-                maxError = error[closest]
-            elif error[closest] > maxError:
-                maxErrorId = closest
-                maxError = error[closest]
-
-            if maxError < epsilon**2:
-                if verbose:
-                    print("Converged at {} err = {}".format(i, np.sqrt(maxError)))
-                break
+        if epsilon > 0 and np.max(moves) < epsilon**2:
+            if verbose:
+                print("Converged at {} err = {}".format(i, np.sqrt(np.max(moves))))
+            break
 
     if verbose:
         nn = neighbors.NearestNeighbors(n_neighbors=2)
@@ -139,4 +131,4 @@ def cvt(
         maximinDist = np.max(distances[:, 1])
 
         print("maximin distance = {}".format(maximinDist))
-    return points / np.expand_dims(np.linalg.norm(points, axis=1), axis=1)
+    return points
