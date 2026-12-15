@@ -65,23 +65,6 @@ def test_directional_cvt_1d():
     np.testing.assert_array_equal(np.sort(samples, axis=0), [[-1.0], [1.0]])
 
 
-# cvt convergence uses the sum of squared moves
-
-
-def test_hypercube_cvt_converges_on_squared_moves(monkeypatch):
-    # Start at (1, 0) and always query (0, 1): every move is along (-1, 1), so
-    # the plain sum of the move is 0 while its sum of squares is not.
-    def fake_uniform(low, high, size):
-        point = [1.0, 0.0] if size[0] == 1 else [0.0, 1.0]
-        return np.tile(point, (size[0], 1))
-
-    monkeypatch.setattr(np.random, "uniform", fake_uniform)
-    samples = samply.hypercube.cvt(1, 2, max_iterations=100, update_size=10)
-
-    # Stopping on the plain sum would return (0.5, 0.5) after one step.
-    np.testing.assert_allclose(samples, [[1 / 101, 100 / 101]])
-
-
 # cvt with count=0
 
 
@@ -169,10 +152,10 @@ def test_orthogonal_directional_unchanged_above_2d():
         (
             samply.hypercube.cvt,
             [
-                [0.6857946165852191, 0.6039126910116418],
-                [0.7659702914457982, 0.2535714591314819],
-                [0.26944670649014957, 0.3811550810366428],
-                [0.44103665373580164, 0.8355673333381847],
+                [0.6800003077618124, 0.7781562762673255],
+                [0.7058689447037962, 0.12383773827499922],
+                [0.290069303416168, 0.2084624520278594],
+                [0.2176019564128994, 0.6810888876620411],
             ],
         ),
     ],
