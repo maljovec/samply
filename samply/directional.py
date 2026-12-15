@@ -78,6 +78,14 @@ def cvt(
 ) -> npt.NDArray[np.float64]:
     """Sample a centroidal Voronoi tessellation of the unit sphere.
 
+    In a centroidal Voronoi tessellation of the sphere each direction sits at
+    the center of mass of the patch of the sphere closer to it than to any
+    other direction, projected back onto the sphere, so the directions are
+    spread evenly, with no clumps or gaps. Pick this for a well-spaced set of
+    directions, such as search directions or viewpoints, when a moderate number
+    of them is worth some computation; it is much slower than :func:`uniform`,
+    especially for many directions or a tight ``epsilon``.
+
     Generators start from :func:`uniform` and are refined in rounds of
     ``update_size`` random query directions: each query goes to its nearest
     generator, and each generator moves to the mean of itself and its queries,
@@ -85,8 +93,23 @@ def cvt(
     squared moves in a round falls below ``epsilon**2``, or after
     ``max_iterations`` query directions in all.
 
-    Progress is logged at DEBUG on the ``samply.directional`` logger. ``verbose``
-    is deprecated and does nothing; configure logging instead.
+    Parameters
+    ----------
+    count : int
+        The number of directions to sample.
+    dimensionality : int
+        The dimensionality of the space.
+    max_iterations : int
+        The maximum number of random query directions, over all rounds.
+    epsilon : float
+        The convergence tolerance on the size of a move. With ``epsilon`` 0
+        every one of the ``max_iterations`` query directions is used.
+    verbose : bool, optional
+        Deprecated and ignored. Progress, and at the end the largest distance
+        from a direction to its nearest neighbor, are logged at DEBUG on the
+        ``samply.directional`` logger instead.
+    update_size : int
+        How many random query directions each round draws.
 
     Returns
     -------

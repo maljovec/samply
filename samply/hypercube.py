@@ -103,16 +103,18 @@ def cvt(
 ) -> npt.NDArray[np.float64]:
     """Sample a centroidal Voronoi tessellation of the unit hypercube.
 
-    Generators start uniformly at random and are moved toward random query
-    points until the sum of squared moves of the most recently moved generator
-    falls below ``epsilon**2``, or ``max_iterations`` is reached.
-
     In a centroidal Voronoi tessellation each point sits at the center of mass
     of the region of the hypercube closer to it than to any other point, so the
     points are spread evenly, with no clumps or gaps. Pick this for a
     well-spaced design when a moderate number of points is worth some
     computation; it is much slower than the other samplers, especially for
     many points or a tight ``epsilon``.
+
+    Generators start from :func:`uniform` and are refined in rounds of
+    ``update_size`` random query points: each query goes to its nearest
+    generator, and each generator moves to the mean of itself and its queries.
+    Rounds stop once every generator's sum of squared moves in a round falls
+    below ``epsilon**2``, or after ``max_iterations`` query points in all.
 
     Parameters
     ----------
@@ -121,17 +123,16 @@ def cvt(
     dimensionality : int
         The dimensionality of the hypercube.
     max_iterations : int
-        The maximum number of moves, one per random query point.
+        The maximum number of random query points, over all rounds.
     epsilon : float
         The convergence tolerance on the size of a move. With ``epsilon`` 0
-        every one of the ``max_iterations`` moves is made.
+        every one of the ``max_iterations`` query points is used.
     verbose : bool, optional
         Deprecated and ignored. Progress, and at the end the largest distance
         from a point to its nearest neighbor, are logged at DEBUG on the
         ``samply.hypercube`` logger instead.
     update_size : int
-        How many random query points to draw at a time. The nearest point to
-        each query in a batch is found when the batch is drawn.
+        How many random query points each round draws.
 
     Returns
     -------
@@ -147,50 +148,35 @@ def cvt(
     if count == 0:
         return np.empty((0, dimensionality))
 
-    points = np.random.uniform(0, 1, size=(count, dimensionality))
+    points = uniform(count, dimensionality)
     nn = neighbors.NearestNeighbors(n_neighbors=1)
-    nn.fit(points)
 
-    ji = np.ones(count)
-    error = np.ones(count)
-    maxErrorId = -1
-    maxError = 0.0
+    # Each round is one step of a probabilistic Lloyd iteration: generators
+    # move to the centroids of their current Voronoi regions, estimated from
+    # this round's queries alone. A running mean over every query ever
+    # assigned would anchor generators to regions they left long ago and
+    # shrink each step like 1/n, freezing them before they spread evenly.
+    moves = np.zeros(count)
+    i = 0
+    while i < max_iterations:
+        if i > 0:
+            logger.debug("Iter %d err = %g", i, np.sqrt(np.max(moves)))
 
-    query_points = np.random.uniform(0, 1, size=(update_size, dimensionality))
-    sites = nn.kneighbors(query_points, return_distance=False)
+        size = min(update_size, max_iterations - i)
+        query_points = uniform(size, dimensionality)
+        nn.fit(points)
+        sites = nn.kneighbors(query_points, return_distance=False)[:, 0]
 
-    for i in range(max_iterations):
-        if i % update_size == 0 and i > 0:
-            logger.debug("Iter %d err = %g", i, np.sqrt(maxError))
+        sums = points.copy()
+        np.add.at(sums, sites, query_points)
+        new_points = sums / (1 + np.bincount(sites, minlength=count))[:, None]
+        moves = np.sum((new_points - points) ** 2, axis=1)
+        points = new_points
+        i += size
 
-        p = query_points[i % update_size]
-        closest = sites[i % update_size]
-
-        px = np.array(points[closest])
-        points[closest] = (ji[closest] * px + p) / (ji[closest] + 1)
-        sumdiff = np.sum((px - points[closest]) ** 2)
-
-        if i % update_size == 0:
-            nn.fit(points)
-            query_points = np.random.uniform(0, 1, size=(update_size, dimensionality))
-            sites = nn.kneighbors(query_points, return_distance=False)
-
-        ji[closest] = ji[closest] + 1
-
-        if epsilon > 0:
-            error[closest] = sumdiff
-
-            # Approximation of the max error without the need to
-            # traverse all of the points
-            if maxErrorId == closest:
-                maxError = error[closest]
-            elif error[closest] > maxError:
-                maxErrorId = closest
-                maxError = error[closest]
-
-            if maxError < epsilon**2:
-                logger.debug("Converged at %d err = %g", i, np.sqrt(maxError))
-                break
+        if epsilon > 0 and np.max(moves) < epsilon**2:
+            logger.debug("Converged at %d err = %g", i, np.sqrt(np.max(moves)))
+            break
 
     # The maximin distance costs a neighbor search, so skip it unless logged
     if logger.isEnabledFor(logging.DEBUG):
