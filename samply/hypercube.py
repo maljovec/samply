@@ -113,6 +113,12 @@ def cvt(
     computation; it is much slower than the other samplers, especially for
     many points or a tight ``epsilon``.
 
+    Each point sits at the center of its region, away from the faces and
+    corners of the hypercube. In five or more dimensions, where most of the
+    volume lies near them, the points are spaced evenly but cover the
+    hypercube less evenly than random points, by discrepancy; see
+    :func:`halton` or :func:`lhs` for an even cover there.
+
     Generators start from :func:`uniform` and are refined in rounds of
     ``update_size`` random query points: each query goes to its nearest
     generator, and each generator moves to the mean of itself and its queries.

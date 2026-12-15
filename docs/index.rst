@@ -8,6 +8,7 @@ Space-filling Design Library
 
    install.rst
    usage.rst
+   choosing.rst
    api.rst
    license.rst
 
