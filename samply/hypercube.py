@@ -2,10 +2,9 @@ import logging
 import warnings
 from collections.abc import Sequence
 
-import ghalton
 import numpy as np
 import numpy.typing as npt
-import pydoe
+from scipy.stats import qmc
 from sklearn import neighbors
 
 logger = logging.getLogger(__name__)
@@ -216,7 +215,10 @@ def lhs(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     npt.NDArray[np.float64]
         A ``(count, dimensionality)`` array of points in the unit hypercube.
     """
-    return pydoe.lhs(dimensionality, count)
+    # Seed from NumPy's global random state, so np.random.seed still makes
+    # the design reproducible
+    rng = np.random.default_rng(np.random.randint(2**32, dtype=np.uint32))
+    return qmc.LatinHypercube(dimensionality, rng=rng).random(count)
 
 
 def halton(
@@ -248,8 +250,7 @@ def halton(
     npt.NDArray[np.float64]
         A ``(count, dimensionality)`` array of points in the unit hypercube.
     """
-    sequencer = ghalton.GeneralizedHalton(dimensionality, seed)
-    return np.array(sequencer.get(count), dtype=float).reshape(count, dimensionality)
+    return qmc.Halton(dimensionality, scramble=True, rng=seed).random(count)
 
 
 # def distinct_mixture(count, dimensionality):

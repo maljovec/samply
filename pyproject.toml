@@ -19,11 +19,9 @@ classifiers = [
 requires-python = ">=3.11"
 dynamic = ["version"]
 dependencies = [
-    "scipy",
+    "scipy>=1.15",
     "numpy",
 	"scikit-learn",
-	"pyDOE>=1.0",
-	"ghalton<0.6.2"
 ]
 
 [project.urls]

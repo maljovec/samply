@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pure Python apart from the ghalton dependency: test every version on
-        # Linux, and check the newest installs and passes on Windows and macOS
+        # Pure Python: test every version on Linux, and check the newest
+        # installs and passes on Windows and macOS
         os: [ubuntu-latest]
         minor_version: [11, 12, 13, 14, 15]
         include:
