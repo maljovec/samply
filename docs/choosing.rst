@@ -38,6 +38,10 @@ shows clumps, and the largest empty gap shows holes.
   than random points by discrepancy, because each point moves to the center of
   its region, which pulls points in from the faces and corners where most of
   the volume of a high-dimensional cube lies.
+* :func:`~samply.hypercube.poisson_disk` keeps points as far apart as
+  :func:`~samply.hypercube.cvt` does, but stays more even than random points
+  in every dimension, since it reaches the faces and corners. Its points are
+  random rather than settled into a regular pattern.
 * By 20 dimensions, a few hundred points from any design look much like random
   points: covering a high-dimensional space evenly takes far more points.
 

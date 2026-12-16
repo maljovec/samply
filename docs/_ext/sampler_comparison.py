@@ -23,6 +23,7 @@ HYPERCUBE = {
     "lhs": samply.hypercube.lhs,
     "halton": samply.hypercube.halton,
     "cvt": samply.hypercube.cvt,
+    "poisson_disk": samply.hypercube.poisson_disk,
 }
 
 DIRECTIONAL = {

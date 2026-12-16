@@ -1,0 +1,85 @@
+"""Tests for samply.hypercube.poisson_disk (samply#3)."""
+
+import math
+
+import numpy as np
+import pytest
+from scipy.spatial.distance import pdist
+
+import samply
+from samply.hypercube import _max_poisson_disk_radius
+
+
+def _closest_pair(points, periodic=False):
+    offsets = np.abs(points[:, None, :] - points[None, :, :])
+    if periodic:
+        offsets = np.minimum(offsets, 1 - offsets)
+    distances = np.linalg.norm(offsets, axis=2)
+    np.fill_diagonal(distances, np.inf)
+    return distances.min()
+
+
+@pytest.mark.parametrize(
+    ("count", "dimensionality"), [(0, 2), (1, 2), (10, 1), (100, 2), (50, 4)]
+)
+def test_poisson_disk_returns_count_points_in_the_hypercube(count, dimensionality):
+    np.random.seed(0)
+    samples = samply.hypercube.poisson_disk(count, dimensionality)
+
+    assert samples.shape == (count, dimensionality)
+    assert samples.dtype == np.float64
+    assert np.all((samples >= 0) & (samples < 1))
+
+
+def test_poisson_disk_follows_numpys_random_seed():
+    np.random.seed(0)
+    first = samply.hypercube.poisson_disk(50, 2)
+    np.random.seed(0)
+    np.testing.assert_array_equal(samply.hypercube.poisson_disk(50, 2), first)
+
+
+def test_poisson_disk_reaches_most_of_the_largest_radius_in_2d():
+    # Figure 6 of the paper: about 70% of r_max with 5 times as many inputs
+    np.random.seed(0)
+    samples = samply.hypercube.poisson_disk(1000, 2)
+
+    radius = _closest_pair(samples, periodic=True) / 2
+    assert radius / _max_poisson_disk_radius(1000, 2) > 0.6
+
+
+@pytest.mark.parametrize(("dimensionality", "factor"), [(2, 10), (3, 4), (5, 2)])
+def test_poisson_disk_keeps_points_apart(dimensionality, factor):
+    np.random.seed(0)
+    samples = samply.hypercube.poisson_disk(256, dimensionality)
+    np.random.seed(0)
+    random = samply.hypercube.uniform(256, dimensionality)
+
+    assert np.min(pdist(samples)) > factor * np.min(pdist(random))
+
+
+def test_poisson_disk_without_oversampling_is_uniform():
+    np.random.seed(0)
+    samples = samply.hypercube.poisson_disk(20, 3, oversampling=1)
+    np.random.seed(0)
+    np.testing.assert_array_equal(samples, samply.hypercube.uniform(20, 3))
+
+
+def test_max_poisson_disk_radius_in_2d_and_3d():
+    # Equation 2 of the paper
+    np.testing.assert_allclose(
+        _max_poisson_disk_radius(100, 2), math.sqrt(1 / (2 * math.sqrt(3) * 100))
+    )
+    np.testing.assert_allclose(
+        _max_poisson_disk_radius(100, 3), (1 / (4 * math.sqrt(2) * 100)) ** (1 / 3)
+    )
+
+
+@pytest.mark.parametrize("dimensionality", [1, 4, 5, 6, 7, 10, 20])
+def test_max_poisson_disk_radius_fills_the_hypercube_with_hyperspheres(
+    dimensionality,
+):
+    # Equation 3 of the paper: count hyperspheres of this radius have the
+    # hypercube's volume
+    radius = _max_poisson_disk_radius(100, dimensionality)
+    ball = math.pi ** (dimensionality / 2) / math.gamma(dimensionality / 2 + 1)
+    np.testing.assert_allclose(100 * ball * radius**dimensionality, 1)
