@@ -23,7 +23,9 @@ shows clumps, and the largest empty gap shows holes.
 
 .. plot::
    :caption: 256 points from each hypercube design, relative to 256 uniform
-      random points.
+      random points (the dashed line at 1). A good design sits below the
+      dashed line on the left and right and above it in the middle; the
+      farther from the line, the bigger its edge over random points.
 
    import sampler_comparison
    sampler_comparison.hypercube()
@@ -52,7 +54,9 @@ Directions
 ----------
 
 .. plot::
-   :caption: 100 directions from each directional sampler, as angles.
+   :caption: 100 directions from each directional sampler, as angles, with
+      100 random directions dashed for reference. A good sampler sits above
+      the dashed line on the left and below it on the right.
 
    import sampler_comparison
    sampler_comparison.directional()

@@ -15,6 +15,7 @@ import importlib
 
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.spatial import cKDTree
 from scipy.stats import qmc
 from sphinx.util import logging
 
@@ -31,7 +32,24 @@ NOT_SAMPLERS = {"samply.subspace.orthogonalize", "samply.nullspace"}
 # The normal vector for the subspace samplers, drawn in three dimensions.
 NORMAL = np.array([1.0, 1.0, 1.0]) / np.sqrt(3)
 
-GRID_LINES = 10  # the Latin hypercube picture uses one stratum per point
+# Every picture of a design in the square or the disk shows the same number of
+# points, so the pictures compare fairly: an 8 by 8 grid, a power of 2 for
+# Sobol', and 64 strata for the Latin hypercubes.
+COUNT = 64
+DIRECTIONS = 40
+
+# Each design picture shades its domain by the distance from every spot to the
+# nearest sample, so holes stand out. The pictures in a module share one scale,
+# so their shading compares directly; farther spots get the darkest shade.
+SHADING_CMAP = "Oranges"
+SHADING_RESOLUTION = 400
+SQUARE_SCALE = 0.2
+DISK_SCALE = 0.3
+CIRCLE_SCALE = 20  # degrees
+SHADING_NOTE = (
+    "The shading is the distance to the nearest point, on one scale for every "
+    "{module} picture: dark patches are holes."
+)
 
 
 def _square(ax):
@@ -50,6 +68,87 @@ def _circle(ax):
 
 def _scatter(ax, points, size=8):
     ax.scatter(points[:, 0], points[:, 1], s=size, color="C0", linewidths=0)
+
+
+def _shade(ax, x, y, distances, scale, label):
+    """Color a mesh by ``distances`` from 0 up to ``scale``, with a colorbar."""
+    mesh = ax.pcolormesh(
+        x,
+        y,
+        distances,
+        cmap=SHADING_CMAP,
+        vmin=0,
+        vmax=scale,
+        shading="gouraud",
+        rasterized=True,
+        zorder=0,
+    )
+    colorbar = ax.figure.colorbar(
+        mesh, ax=ax, shrink=0.75, pad=0.03, extend="max", aspect=30
+    )
+    colorbar.set_label(label)
+    colorbar.outline.set_visible(False)
+    return mesh
+
+
+def _nearest(points, low, high):
+    """Distances to the nearest of ``points`` over a grid on [low, high]^2."""
+    ticks = np.linspace(low, high, SHADING_RESOLUTION)
+    x, y = np.meshgrid(ticks, ticks)
+    distances, _ = cKDTree(points).query(np.column_stack([x.ravel(), y.ravel()]))
+    return x, y, distances.reshape(x.shape)
+
+
+def _shade_square(ax, points):
+    """Shade the unit square by the distance to the nearest of ``points``."""
+    _shade(ax, *_nearest(points, 0, 1), SQUARE_SCALE, "distance to nearest point")
+
+
+def _shade_disk(ax, points):
+    """Shade the unit disk by the distance to the nearest of ``points``."""
+    mesh = _shade(
+        ax, *_nearest(points, -1, 1), DISK_SCALE, "distance to nearest point"
+    )
+    disk = plt.Circle((0, 0), 1, transform=ax.transData)
+    mesh.set_clip_path(disk)
+
+
+def _shade_circle(ax, directions, width=0.12):
+    """Shade a ring around the unit circle by the angle to the nearest direction."""
+    angles = np.linspace(-np.pi, np.pi, 4 * SHADING_RESOLUTION + 1)
+    sampled = np.arctan2(directions[:, 1], directions[:, 0])
+    # The wrapped difference between each angle on the ring and each direction.
+    differences = np.angle(np.exp(1j * (angles[:, None] - sampled[None, :])))
+    nearest = np.degrees(np.abs(differences).min(axis=1))
+    radii = np.array([1 - width, 1 + width])
+    x = np.outer(radii, np.cos(angles))
+    y = np.outer(radii, np.sin(angles))
+    _shade(
+        ax,
+        x,
+        y,
+        np.tile(nearest, (2, 1)),
+        CIRCLE_SCALE,
+        "angle to nearest direction (degrees)",
+    )
+
+
+def _square_design(ax, points, size=14):
+    _square(ax)
+    _shade_square(ax, points)
+    _scatter(ax, points, size)
+
+
+def _disk_design(ax, points, size=14):
+    _circle(ax)
+    _shade_disk(ax, points)
+    _scatter(ax, points, size)
+
+
+def _circle_design(ax, directions, size=16):
+    _circle(ax)
+    _shade_circle(ax, directions)
+    _scatter(ax, directions, size)
 
 
 def _lines_through_origin(ax, subspaces):
@@ -72,50 +171,76 @@ def _with_normal(ax, points):
     ax.view_init(elev=15, azim=-30)
 
 
-def _lhs_strata(ax):
-    for t in np.linspace(0, 1, GRID_LINES + 1):
-        ax.axhline(t, color="0.85", lw=0.6, zorder=0)
-        ax.axvline(t, color="0.85", lw=0.6, zorder=0)
+def _lhs_strata(ax, points, length=0.04):
+    """Tick each stratum boundary along the bottom and left of the unit square.
+
+    Each point gets a darker tick inside its stratum, so the ticks show one
+    point per row and per column.
+    """
+    edges = np.linspace(0, 1, len(points) + 1)
+    style = {"color": "0.75", "lw": 0.5, "clip_on": False}
+    ax.vlines(edges, -length, 0, **style)
+    ax.hlines(edges, -length, 0, **style)
+    marks = {"color": "C0", "lw": 0.8, "clip_on": False}
+    ax.vlines(points[:, 0], -length / 2, 0, **marks)
+    ax.hlines(points[:, 1], -length / 2, 0, **marks)
 
 
 # Each picture: the call, how to frame it, and its caption. ``frame`` takes the
 # axes and the samples; ``three_d`` asks for 3-D axes.
 PICTURES = {
     "samply.ball.uniform": {
-        "call": lambda f: f(500, 2),
-        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x)),
-        "caption": "500 points spread evenly over the unit disk.",
+        "call": lambda f: f(COUNT, 2),
+        "frame": _disk_design,
+        "caption": (
+            f"{COUNT} points spread evenly over the unit disk. "
+            + SHADING_NOTE.format(module="ball")
+        ),
     },
     "samply.directional.uniform": {
-        "call": lambda f: f(40, 2),
-        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x, 16)),
-        "caption": "40 random directions in 2-D, as points on the unit circle.",
+        "call": lambda f: f(DIRECTIONS, 2),
+        "frame": _circle_design,
+        "caption": (
+            f"{DIRECTIONS} random directions in 2-D, as points on the unit circle. "
+            "The ring's shading is the angle to the nearest direction, on one "
+            "scale for every directional picture: dark arcs are gaps."
+        ),
     },
     "samply.directional.cvt": {
-        "call": lambda f: f(40, 2),
-        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x, 16)),
+        "call": lambda f: f(DIRECTIONS, 2),
+        "frame": _circle_design,
         "caption": (
-            "40 directions in 2-D on the unit circle, placed by a centroidal "
-            "Voronoi tessellation of the circle."
+            f"{DIRECTIONS} directions in 2-D on the unit circle, placed by a "
+            "centroidal Voronoi tessellation of the circle. The ring's shading is "
+            "the angle to the nearest direction, on one scale for every "
+            "directional picture: dark arcs are gaps."
         ),
     },
     "samply.directional.poisson_disk": {
-        "call": lambda f: f(40, 2),
-        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x, 16)),
+        "call": lambda f: f(DIRECTIONS, 2),
+        "frame": _circle_design,
         "caption": (
-            "40 directions in 2-D on the unit circle from Poisson disk sample "
-            "elimination: random, but no two of them close together."
+            f"{DIRECTIONS} directions in 2-D on the unit circle from Poisson disk "
+            "sample elimination: random, but no two of them close together. The "
+            "ring's shading is the angle to the nearest direction, on one scale "
+            "for every directional picture: dark arcs are gaps."
         ),
     },
     "samply.hypercube.uniform": {
-        "call": lambda f: f(300, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
-        "caption": "300 uniform random points in the unit square.",
+        "call": lambda f: f(COUNT, 2),
+        "frame": _square_design,
+        "caption": (
+            f"{COUNT} uniform random points in the unit square. "
+            + SHADING_NOTE.format(module="hypercube")
+        ),
     },
     "samply.hypercube.grid": {
-        "call": lambda f: f(100, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 16)),
-        "caption": "100 points on a regular 10 by 10 grid over the unit square.",
+        "call": lambda f: f(COUNT, 2),
+        "frame": _square_design,
+        "caption": (
+            f"{COUNT} points on a regular 8 by 8 grid over the unit square. "
+            + SHADING_NOTE.format(module="hypercube")
+        ),
     },
     "samply.hypercube.normal": {
         "call": lambda f: f(300, 2),
@@ -126,52 +251,57 @@ PICTURES = {
         ),
     },
     "samply.hypercube.cvt": {
-        "call": lambda f: f(100, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 16)),
+        "call": lambda f: f(COUNT, 2),
+        "frame": _square_design,
         "caption": (
-            "100 points in the unit square, placed by a centroidal Voronoi "
-            "tessellation."
+            f"{COUNT} points in the unit square, placed by a centroidal Voronoi "
+            "tessellation. " + SHADING_NOTE.format(module="hypercube")
         ),
     },
     "samply.hypercube.latinized_cvt": {
-        "call": lambda f: f(GRID_LINES, 2),
-        "frame": lambda ax, x: (_square(ax), _lhs_strata(ax), _scatter(ax, x, 30)),
+        "call": lambda f: f(COUNT, 2),
+        "frame": lambda ax, x: (_square_design(ax, x), _lhs_strata(ax, x)),
         "caption": (
-            f"A {GRID_LINES}-point Latinized centroidal Voronoi tessellation in "
-            "the unit square: spread apart like a CVT, with each row and each "
-            "column of the grid holding exactly one point."
+            f"A {COUNT}-point Latinized centroidal Voronoi tessellation in the "
+            "unit square: spread apart like a CVT, with each of the "
+            f"{COUNT} rows and columns (ticked along the edges) holding exactly "
+            "one point. " + SHADING_NOTE.format(module="hypercube")
         ),
     },
     "samply.hypercube.lhs": {
-        "call": lambda f: f(GRID_LINES, 2),
-        "frame": lambda ax, x: (_square(ax), _lhs_strata(ax), _scatter(ax, x, 30)),
+        "call": lambda f: f(COUNT, 2),
+        "frame": lambda ax, x: (_square_design(ax, x), _lhs_strata(ax, x)),
         "caption": (
-            f"A {GRID_LINES}-point Latin hypercube in the unit square: each row "
-            "and each column of the grid holds exactly one point."
+            f"A {COUNT}-point Latin hypercube in the unit square: each of the "
+            f"{COUNT} rows and columns (ticked along the edges) holds exactly one "
+            "point. " + SHADING_NOTE.format(module="hypercube")
         ),
     },
     "samply.hypercube.halton": {
-        "call": lambda f: f(300, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
+        "call": lambda f: f(COUNT, 2),
+        "frame": _square_design,
         "caption": (
-            "The first 300 points of a generalized Halton sequence in the unit "
-            "square, a low-discrepancy cover with no clumps or gaps."
+            f"The first {COUNT} points of a generalized Halton sequence in the "
+            "unit square, a low-discrepancy cover with no clumps or gaps. "
+            + SHADING_NOTE.format(module="hypercube")
         ),
     },
     "samply.hypercube.sobol": {
-        "call": lambda f: f(256, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
+        "call": lambda f: f(COUNT, 2),
+        "frame": _square_design,
         "caption": (
-            "The first 256 points of a scrambled Sobol' sequence in the unit "
-            "square, a low-discrepancy cover with no clumps or gaps."
+            f"The first {COUNT} points of a scrambled Sobol' sequence in the unit "
+            "square, a low-discrepancy cover with no clumps or gaps. "
+            + SHADING_NOTE.format(module="hypercube")
         ),
     },
     "samply.hypercube.poisson_disk": {
-        "call": lambda f: f(300, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
+        "call": lambda f: f(COUNT, 2),
+        "frame": _square_design,
         "caption": (
-            "300 points in the unit square from Poisson disk sample elimination: "
-            "random, but no two of them close together."
+            f"{COUNT} points in the unit square from Poisson disk sample "
+            "elimination: random, but no two of them close together. "
+            + SHADING_NOTE.format(module="hypercube")
         ),
     },
     "samply.hypercube.multimodal": {
@@ -338,17 +468,18 @@ def _pairwise_angles(fig):
     ax.legend(title="histogram vs. theory (dashed)", loc="upper left")
 
 
+LHS_COUNT = 10
 LHS_DIMENSIONS = 6
 
 
 def _lhs_projections(fig):
     """Show each coordinate of a higher-dimensional Latin hypercube."""
     ax = fig.add_subplot()
-    x = samply.hypercube.lhs(GRID_LINES, LHS_DIMENSIONS)
-    for t in np.linspace(0, 1, GRID_LINES + 1):
+    x = samply.hypercube.lhs(LHS_COUNT, LHS_DIMENSIONS)
+    for t in np.linspace(0, 1, LHS_COUNT + 1):
         ax.axvline(t, color="0.75", lw=0.6, zorder=0)
     for j in range(LHS_DIMENSIONS):
-        ax.scatter(x[:, j], np.full(GRID_LINES, j + 1), s=30, color="C0")
+        ax.scatter(x[:, j], np.full(LHS_COUNT, j + 1), s=30, color="C0")
     ax.set_xlim(0, 1)
     ax.set_ylim(LHS_DIMENSIONS + 0.5, 0.5)
     ax.set_yticks(range(1, LHS_DIMENSIONS + 1))
@@ -375,6 +506,12 @@ def _halton_projections(fig):
         ax.set_ylabel(f"dimension {HALTON_DIMENSIONS}")
 
 
+HISTOGRAM_NOTE = (
+    " Each solid histogram is the sample and the dashed curve of the same color "
+    "is the exact density: when the sampler is right, the two match up to "
+    "random noise."
+)
+
 # Each supporting plot: a function that draws it on the figure, the figure size
 # if not the default, and its caption.
 SUPPORTING = {
@@ -384,7 +521,7 @@ SUPPORTING = {
             "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
             "Uniform in volume means a density proportional to the (d - 1)th power "
             "of the distance, so in higher dimensions nearly every point lies close "
-            "to the surface."
+            "to the surface." + HISTOGRAM_NOTE
         ),
     },
     "samply.shape.shell": {
@@ -392,7 +529,7 @@ SUPPORTING = {
         "caption": (
             "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
             "Uniform in volume, the points crowd toward the outer radius as the "
-            "dimension grows."
+            "dimension grows." + HISTOGRAM_NOTE
         ),
     },
     "samply.shape.concentric_shells": {
@@ -401,7 +538,7 @@ SUPPORTING = {
             "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
             "Each shell gets half of the points, so the thinner inner shell is "
             "denser, and within each shell the points crowd toward its outer "
-            "radius as the dimension grows."
+            "radius as the dimension grows." + HISTOGRAM_NOTE
         ),
     },
     "samply.directional.uniform": {
@@ -410,14 +547,17 @@ SUPPORTING = {
             "Angles between every pair of 300 random directions in 2, 3, 10 and "
             "50 dimensions. In 2-D every angle is equally likely; in higher "
             "dimensions random directions are almost always nearly orthogonal."
+            + HISTOGRAM_NOTE
         ),
     },
     "samply.hypercube.lhs": {
         "draw": _lhs_projections,
         "caption": (
-            f"Every coordinate of a {GRID_LINES}-point Latin hypercube in "
-            f"{LHS_DIMENSIONS}-D: in each dimension, each of the {GRID_LINES} "
-            "strata holds exactly one point."
+            f"Every coordinate of a {LHS_COUNT}-point Latin hypercube in "
+            f"{LHS_DIMENSIONS}-D: in each dimension, each of the {LHS_COUNT} "
+            "strata holds exactly one point. Each row is one dimension and the "
+            "gray lines bound the strata: a correct Latin hypercube has exactly "
+            "one point between each pair of neighboring lines in every row."
         ),
     },
     "samply.hypercube.halton": {
@@ -427,7 +567,9 @@ SUPPORTING = {
             f"The last two coordinates of the first 300 points in "
             f"{HALTON_DIMENSIONS}-D. The plain Halton sequence uses large, "
             "nearby prime bases there and falls on a few parallel lines; the "
-            "generalized sequence's digit permutations break up those lines."
+            "generalized sequence's digit permutations break up those lines. A "
+            "good projection fills the square evenly, with no lines, stripes or "
+            "empty bands."
         ),
     },
 }
@@ -447,6 +589,9 @@ def draw(name):
         ax = fig.add_subplot()
         ax.set_aspect("equal")
     picture["frame"](ax, samples)
+    if len(fig.axes) > 1:
+        # Widen the figure for the colorbar, so the domain keeps its size.
+        fig.set_size_inches(4.8, 4)
     fig.tight_layout()
 
 
