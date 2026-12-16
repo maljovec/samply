@@ -4,6 +4,8 @@ from collections.abc import Sequence
 
 import numpy as np
 import numpy.typing as npt
+from scipy import sparse
+from scipy.spatial import KDTree
 from scipy.stats import qmc
 from sklearn import neighbors
 
@@ -257,6 +259,96 @@ def halton(
         A ``(count, dimensionality)`` array of points in the unit hypercube.
     """
     return qmc.Halton(dimensionality, scramble=True, rng=seed).random(count)
+
+
+def _max_poisson_disk_radius(count: int, dimensionality: int) -> float:
+    """The largest Poisson disk radius ``count`` points can have in the unit
+    hypercube: Equations 2 and 3 of Yuksel (2015)."""
+    if dimensionality == 2:
+        return np.sqrt(1 / (2 * np.sqrt(3) * count))
+    if dimensionality == 3:
+        return (1 / (4 * np.sqrt(2) * count)) ** (1 / 3)
+    # Elsewhere, assume hyperspheres could fill the hypercube without overlap,
+    # where a hypersphere of radius r has volume C_d r^d.
+    c = 2.0 if dimensionality % 2 else np.pi
+    for d in range(4 - dimensionality % 2, dimensionality + 1, 2):
+        c *= 2 * np.pi / d
+    return (1 / (c * count)) ** (1 / dimensionality)
+
+
+def poisson_disk(
+    count: int = 1, dimensionality: int = 2, oversampling: int = 5
+) -> npt.NDArray[np.float64]:
+    """Sample a Poisson disk set in the unit hypercube by sample elimination.
+
+    The points are random, but no two of them are close together: like
+    :func:`cvt`, they have no clumps or gaps, yet unlike it they keep no
+    regular structure, and they reach the faces of the hypercube. Pick this
+    for an even, random-looking cover, as in rendering or for scattering
+    objects, in any number of dimensions.
+
+    This is weighted sample elimination (Cem Yuksel, "Sample Elimination for
+    Generating Poisson Disk Sample Sets", Computer Graphics Forum 34(2), 2015,
+    https://doi.org/10.1111/cgf.12538). It draws ``oversampling * count``
+    uniform random points, weighs each by how crowded its neighbors are, and
+    repeatedly removes the most crowded point until ``count`` remain.
+    Distances wrap around the faces of the hypercube, as if it were tiled, so
+    the faces are no more crowded than the interior. The cost grows with the
+    number of neighbors each point has, which in higher dimensions is most of
+    the others.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    dimensionality : int
+        The dimensionality of the hypercube.
+    oversampling : int
+        How many random points to start from for each point returned; more
+        spaces the points better, at more cost. The paper recommends at least
+        3 and uses 5.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points in the unit hypercube.
+    """
+    candidates = uniform(oversampling * count, dimensionality)
+    if count == 0 or oversampling <= 1:
+        return candidates
+
+    # Equations 1, 4 and 5 of the paper, with its defaults. Weight limiting
+    # (beta) relies on r_max, which is only exact in 2-D and 3-D; elsewhere it
+    # is overestimated, and limiting lets close pairs survive.
+    alpha, gamma = 8, 1.5
+    beta = 0.65 if dimensionality in (2, 3) else 0.0
+    r_max = _max_poisson_disk_radius(count, dimensionality)
+    r_min = r_max * (1 - (1 / oversampling) ** gamma) * beta
+
+    tree = KDTree(candidates, boxsize=1)
+    pairs = tree.query_pairs(2 * r_max, output_type="ndarray")
+    offsets = np.abs(candidates[pairs[:, 0]] - candidates[pairs[:, 1]])
+    distances = np.linalg.norm(np.minimum(offsets, 1 - offsets), axis=1)
+    distances = np.clip(distances, 2 * r_min, 2 * r_max)
+    weights = (1 - distances / (2 * r_max)) ** alpha
+
+    size = len(candidates)
+    rows = np.concatenate((pairs[:, 0], pairs[:, 1]))
+    cols = np.concatenate((pairs[:, 1], pairs[:, 0]))
+    neighbors = sparse.csr_array(
+        (np.concatenate((weights, weights)), (rows, cols)), shape=(size, size)
+    )
+    totals = neighbors.sum(axis=1)
+
+    # Remove the most crowded point, and its weight from its neighbors'
+    keep = np.ones(size, dtype=bool)
+    for _ in range(size - count):
+        j = int(np.argmax(totals))
+        keep[j] = False
+        totals[j] = -np.inf
+        start, end = neighbors.indptr[j], neighbors.indptr[j + 1]
+        totals[neighbors.indices[start:end]] -= neighbors.data[start:end]
+    return candidates[keep]
 
 
 # def distinct_mixture(count, dimensionality):

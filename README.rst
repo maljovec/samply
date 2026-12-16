@@ -82,6 +82,7 @@ listed above. They include:
 * CVT - an approximate centroidal Voronoi tessellation of the points constrained to the given space (available for hypercube and directional)
 * LHS - a Latin hypercube sampling design of points constrained to the space (available for hypercube)
 * Halton - a deterministic, low-discrepancy sequence of points (available for hypercube)
+* Poisson disk - random points no two of which are close together, by weighted sample elimination (available for hypercube)
 
 The python CVT code is adapted from a C++ implementation provided by
 Carlos Correa. The Grassmannian sampler is adapted from code from Shusen
