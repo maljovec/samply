@@ -149,18 +149,20 @@ def ball():
         "Closest pair\n(higher is fewer clumps)",
         "Largest empty gap\n(lower is fewer holes)",
     ]
-    fig, axes = plt.subplots(1, 2, figsize=(9, 4))
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
     for k, (ax, title) in enumerate(zip(axes, titles, strict=True)):
-        for name in BALL:
-            ratios = [
+        ax.axhline(1, label="uniform", **REFERENCE)
+        _plot_designs(
+            ax,
+            BALL,
+            lambda name, k=k: [
                 results[name, d][k] / results["uniform", d][k] for d in DIMENSIONS
-            ]
-            ax.plot(DIMENSIONS, ratios, "o-", label=name)
+            ],
+        )
         _dimension_axis(ax)
         ax.set_title(title, fontsize="medium")
     axes[0].set_ylabel("relative to uniform random points")
-    axes[0].legend()
-    fig.tight_layout()
+    _legend(fig, axes)
 
 
 def directional():

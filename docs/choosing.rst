@@ -58,7 +58,8 @@ in the hypercube.
 
 .. plot::
    :caption: 256 points from each ball design, relative to 256 uniform random
-      points.
+      points (the dashed line at 1). A good design sits above the dashed line
+      on the left and below it on the right.
 
    import sampler_comparison
    sampler_comparison.ball()
