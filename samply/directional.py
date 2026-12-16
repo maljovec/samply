@@ -7,6 +7,9 @@ from sklearn import neighbors
 
 logger = logging.getLogger(__name__)
 
+# The cvt samplers draw a round's random queries this many at a time
+_QUERY_CHUNK = 1_000_000
+
 
 def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     """Sample unit vectors uniformly at random from the unit sphere.
@@ -66,10 +69,10 @@ def _random_directions(count: int, dimensionality: int) -> npt.NDArray[np.float6
 def cvt(
     count: int = 1,
     dimensionality: int = 2,
-    max_iterations: int = 1000000,
+    max_iterations: int | None = None,
     epsilon: float = 1e-6,
     verbose: bool | None = None,
-    update_size: int = 10000,
+    update_size: int | None = None,
 ) -> npt.NDArray[np.float64]:
     """Sample a centroidal Voronoi tessellation of the unit sphere.
 
@@ -94,8 +97,9 @@ def cvt(
         The number of directions to sample.
     dimensionality : int
         The dimensionality of the space.
-    max_iterations : int
+    max_iterations : int, optional
         The maximum number of random query directions, over all rounds.
+        Defaults to 50 rounds, and at least 1,000,000 query directions.
     epsilon : float
         The convergence tolerance on the size of a move. With ``epsilon`` 0
         every one of the ``max_iterations`` query directions is used.
@@ -103,8 +107,11 @@ def cvt(
         Deprecated and ignored. Progress, and at the end the largest distance
         from a direction to its nearest neighbor, are logged at DEBUG on the
         ``samply.directional`` logger instead.
-    update_size : int
-        How many random query directions each round draws.
+    update_size : int, optional
+        How many random query directions each round draws. Defaults to 50 per
+        direction, and at least 10,000, so that each direction's region holds
+        enough queries to find its center of mass however many directions
+        there are.
 
     Returns
     -------
@@ -120,6 +127,10 @@ def cvt(
         )
     if count == 0:
         return np.empty((0, dimensionality))
+    if update_size is None:
+        update_size = max(10_000, 50 * count)
+    if max_iterations is None:
+        max_iterations = max(1_000_000, 50 * update_size)
 
     points = uniform(count, dimensionality)
     nn = neighbors.NearestNeighbors(n_neighbors=1)
@@ -136,13 +147,15 @@ def cvt(
             logger.debug("Iter %d err = %g", i, np.sqrt(np.max(moves)))
 
         size = min(update_size, max_iterations - i)
-        query_points = np.random.normal(size=(size, dimensionality))
-        query_points /= np.linalg.norm(query_points, axis=1, keepdims=True)
         nn.fit(points)
-        sites = nn.kneighbors(query_points, return_distance=False)[:, 0]
-
         sums = points.copy()
-        np.add.at(sums, sites, query_points)
+        for start in range(0, size, _QUERY_CHUNK):
+            query_points = np.random.normal(
+                size=(min(_QUERY_CHUNK, size - start), dimensionality)
+            )
+            query_points /= np.linalg.norm(query_points, axis=1, keepdims=True)
+            sites = nn.kneighbors(query_points, return_distance=False)[:, 0]
+            np.add.at(sums, sites, query_points)
         norms = np.linalg.norm(sums, axis=1)
         new_points = points.copy()
         moved = norms > 0
