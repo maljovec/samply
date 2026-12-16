@@ -1,122 +1,53 @@
-"""This module will test the functionality of samply.BallSampler"""
-
-import unittest
+"""Tests for samply.hypercube"""
 
 import numpy as np
+import pytest
 from sklearn import neighbors
 
 import samply
 
 
-class TestHypercubeSampler(unittest.TestCase):
-    """Class for testing the Ball sampler"""
-
-    def setup(self):
-        """ """
-        self.tolerance = 1e-1
-
-    def n_dimension_cvt_validation(self, n_samples, n_validation, D):
-        points = samply.hypercube.cvt(n_samples, D)
-        query_points = samply.hypercube.uniform(n_validation, D)
-        nn = neighbors.NearestNeighbors(n_neighbors=1)
-        nn.fit(points)
-        sites = nn.kneighbors(query_points, return_distance=False)
-        N = points.shape[0]
-        D = points.shape[1]
-
-        counts = np.zeros(N)
-        coms = np.zeros((N, D))
-        for i, pt in zip(sites, query_points):
-            counts[i] += 1
-            coms[i] += pt
-
-        coms /= counts[:, None]
-        max_error = np.max(np.linalg.norm(points - coms, axis=1))
-        self.assertLessEqual(
-            max_error,
-            self.tolerance,
-            "Error ({}) exceeds tolerance {}".format(max_error, self.tolerance),
-        )
-
-    def test_2D_cvt_small(self):
-        """ """
-        self.setup()
-        np.random.seed(0)
-        self.n_dimension_cvt_validation(10, 100000, 2)
-
-    def test_2D_cvt_moderate(self):
-        """ """
-        self.setup()
-        np.random.seed(0)
-        self.n_dimension_cvt_validation(1000, 100000, 2)
-
-    def test_3D_cvt_moderate(self):
-        """ """
-        self.setup()
-        np.random.seed(0)
-        self.n_dimension_cvt_validation(1000, 100000, 3)
-
-    def test_lhs(self):
-        """ """
-        self.setup()
-        np.random.seed(0)
-        samples = samply.hypercube.lhs(10, 2)
-        self.assertEqual(10, samples.shape[0])
-        self.assertEqual(2, samples.shape[1])
-        self.assertGreaterEqual(np.min(samples), 0)
-        self.assertLessEqual(np.max(samples), 1)
-
-    def test_halton(self):
-        """ """
-        self.setup()
-        np.random.seed(0)
-        samples = samply.hypercube.halton(10, 2)
-        self.assertEqual(10, samples.shape[0])
-        self.assertEqual(2, samples.shape[1])
-        self.assertGreaterEqual(np.min(samples), 0)
-        self.assertLessEqual(np.max(samples), 1)
-
-    def test_grid(self):
-        """ """
-        self.setup()
-        D = 2
-        N = 10**D
-        samples = samply.hypercube.grid(N, D)
-        self.assertEqual(N, samples.shape[0])
-        self.assertEqual(D, samples.shape[1])
-        for i in range(D):
-            self.assertEqual(samples[0, i], 0.0)
-            self.assertEqual(samples[-1, i], 1.0)
-        self.assertGreaterEqual(np.min(samples), 0)
-        self.assertLessEqual(np.max(samples), 1)
-
-    def test_normal(self):
-        """ """
-        self.setup()
-        N = 100000
-        D = 2
-        np.random.seed(0)
-        samples = samply.hypercube.normal(N, D)
-        self.assertEqual(N, samples.shape[0])
-        self.assertEqual(D, samples.shape[1])
-        self.assertGreaterEqual(np.min(samples), 0)
-        self.assertLessEqual(np.max(samples), 1)
-        means = np.fabs(np.mean(samples, axis=0) - 0.5)
-        stds = np.fabs(np.std(samples, axis=0) - 0.15)
-        for mu, sigma in zip(means, stds):
-            self.assertLessEqual(mu, 1e-3)
-            self.assertLessEqual(sigma, 1e-3)
-
-    def test_multimodal(self):
-        """ """
-        self.setup()
-        np.random.seed(0)
-        samples = samply.hypercube.multimodal(10, 2)
-        self.assertEqual(10, samples.shape[0])
-        self.assertEqual(2, samples.shape[1])
-        self.assertGreaterEqual(np.min(samples), 0)
-        self.assertLessEqual(np.max(samples), 1)
+def _in_unit_hypercube(samples, count, dimensionality):
+    assert samples.shape == (count, dimensionality)
+    assert np.min(samples) >= 0
+    assert np.max(samples) <= 1
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize(("count", "dimensionality"), [(10, 2), (1000, 2), (1000, 3)])
+def test_cvt_puts_each_point_at_its_regions_centroid(count, dimensionality):
+    np.random.seed(0)
+    points = samply.hypercube.cvt(count, dimensionality)
+
+    query_points = samply.hypercube.uniform(100000, dimensionality)
+    nn = neighbors.NearestNeighbors(n_neighbors=1).fit(points)
+    sites = nn.kneighbors(query_points, return_distance=False)[:, 0]
+    centroids = np.zeros((count, dimensionality))
+    np.add.at(centroids, sites, query_points)
+    centroids /= np.bincount(sites, minlength=count)[:, None]
+    assert np.max(np.linalg.norm(points - centroids, axis=1)) <= 0.1
+
+
+@pytest.mark.parametrize(
+    "sampler",
+    [samply.hypercube.lhs, samply.hypercube.halton, samply.hypercube.multimodal],
+)
+def test_sampler_stays_in_the_hypercube(sampler):
+    np.random.seed(0)
+    _in_unit_hypercube(sampler(10, 2), 10, 2)
+
+
+def test_grid_spans_the_hypercube():
+    samples = samply.hypercube.grid(100, 2)
+
+    _in_unit_hypercube(samples, 100, 2)
+    np.testing.assert_array_equal(samples[0], [0, 0])
+    np.testing.assert_array_equal(samples[-1], [1, 1])
+
+
+def test_normal_is_centered_with_its_spread():
+    np.random.seed(0)
+    samples = samply.hypercube.normal(100000, 2)
+
+    _in_unit_hypercube(samples, 100000, 2)
+    np.testing.assert_allclose(np.mean(samples, axis=0), 0.5, atol=1e-3)
+    np.testing.assert_allclose(np.std(samples, axis=0), 0.15, atol=1e-3)
