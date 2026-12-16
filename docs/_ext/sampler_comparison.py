@@ -31,6 +31,7 @@ HYPERCUBE = {
 DIRECTIONAL = {
     "uniform": samply.directional.uniform,
     "cvt": samply.directional.cvt,
+    "poisson_disk": samply.directional.poisson_disk,
 }
 
 

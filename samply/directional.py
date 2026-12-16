@@ -1,9 +1,12 @@
 import logging
+import math
 import warnings
 
 import numpy as np
 import numpy.typing as npt
 from sklearn import neighbors
+
+from samply import _poisson_disk
 
 logger = logging.getLogger(__name__)
 
@@ -164,3 +167,54 @@ def cvt(
 
         logger.debug("maximin distance = %g", maximinDist)
     return points
+
+
+def poisson_disk(
+    count: int = 1, dimensionality: int = 2, oversampling: int = 5
+) -> npt.NDArray[np.float64]:
+    """Sample directions with no two close together, by sample elimination.
+
+    The directions are random, but spread evenly over the unit sphere with no
+    clumps or gaps, like :func:`cvt` and without its rounds of refinement.
+    Pick this for well-spaced random directions, such as search directions or
+    viewpoints, in any number of dimensions.
+
+    This is the weighted sample elimination of
+    :func:`samply.hypercube.poisson_disk`, on the sphere: it draws
+    ``oversampling * count`` directions from :func:`uniform` and repeatedly
+    removes the one whose neighbors crowd it most until ``count`` remain. A
+    sphere has no edges, so no direction is favored. Distances are straight
+    lines between the points on the sphere.
+
+    Parameters
+    ----------
+    count : int
+        The number of directions to sample.
+    dimensionality : int
+        The dimensionality of the space.
+    oversampling : int
+        How many random directions to start from for each one returned; more
+        spaces the directions better, at more cost. The paper recommends at
+        least 3 and uses 5.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of unit vectors. In one dimension
+        there are only two directions, which :func:`uniform` returns.
+
+    Raises
+    ------
+    ValueError
+        If ``dimensionality`` is 1 and ``count`` is greater than 2.
+    """
+    if dimensionality == 1:
+        return uniform(count, 1)
+    candidates = uniform(oversampling * count, dimensionality)
+    if count == 0 or oversampling <= 1:
+        return candidates
+    # The unit sphere in this space is a surface of one dimension fewer
+    area = 2 * np.pi ** (dimensionality / 2) / math.gamma(dimensionality / 2)
+    return _poisson_disk.eliminate(
+        candidates, count, dimensionality - 1, area, wrap=False
+    )

@@ -8,7 +8,8 @@ import pytest
 from scipy.spatial.distance import pdist
 
 import samply
-from samply.hypercube import _max_poisson_disk_radius
+from samply import _poisson_disk
+from samply._poisson_disk import max_radius
 
 
 def _closest_pair(points, periodic=False):
@@ -45,7 +46,7 @@ def test_poisson_disk_reaches_most_of_the_largest_radius_in_2d():
     samples = samply.hypercube.poisson_disk(1000, 2)
 
     radius = _closest_pair(samples, periodic=True) / 2
-    assert radius / _max_poisson_disk_radius(1000, 2) > 0.6
+    assert radius / max_radius(1000, 2) > 0.6
 
 
 @pytest.mark.parametrize(("dimensionality", "factor"), [(2, 10), (3, 4), (5, 2)])
@@ -68,10 +69,10 @@ def test_poisson_disk_without_oversampling_is_uniform():
 def test_max_poisson_disk_radius_in_2d_and_3d():
     # Equation 2 of the paper
     np.testing.assert_allclose(
-        _max_poisson_disk_radius(100, 2), math.sqrt(1 / (2 * math.sqrt(3) * 100))
+        max_radius(100, 2), math.sqrt(1 / (2 * math.sqrt(3) * 100))
     )
     np.testing.assert_allclose(
-        _max_poisson_disk_radius(100, 3), (1 / (4 * math.sqrt(2) * 100)) ** (1 / 3)
+        max_radius(100, 3), (1 / (4 * math.sqrt(2) * 100)) ** (1 / 3)
     )
 
 
@@ -81,7 +82,7 @@ def test_max_poisson_disk_radius_fills_the_hypercube_with_hyperspheres(
 ):
     # Equation 3 of the paper: count hyperspheres of this radius have the
     # hypercube's volume
-    radius = _max_poisson_disk_radius(100, dimensionality)
+    radius = max_radius(100, dimensionality)
     ball = math.pi ** (dimensionality / 2) / math.gamma(dimensionality / 2 + 1)
     np.testing.assert_allclose(100 * ball * radius**dimensionality, 1)
 
@@ -92,7 +93,7 @@ def test_poisson_disk_is_the_same_without_storing_pairs(
 ):
     np.random.seed(1)
     stored = samply.hypercube.poisson_disk(count, dimensionality)
-    monkeypatch.setattr(samply.hypercube, "_MAX_STORED_PAIRS", 0)
+    monkeypatch.setattr(_poisson_disk, "MAX_STORED_PAIRS", 0)
     np.random.seed(1)
     recomputed = samply.hypercube.poisson_disk(count, dimensionality)
 
