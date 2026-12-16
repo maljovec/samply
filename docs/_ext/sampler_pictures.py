@@ -99,6 +99,14 @@ PICTURES = {
             "Voronoi tessellation of the circle."
         ),
     },
+    "samply.directional.poisson_disk": {
+        "call": lambda f: f(40, 2),
+        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x, 16)),
+        "caption": (
+            "40 directions in 2-D on the unit circle from Poisson disk sample "
+            "elimination: random, but no two of them close together."
+        ),
+    },
     "samply.hypercube.uniform": {
         "call": lambda f: f(300, 2),
         "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
