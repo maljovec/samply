@@ -125,6 +125,15 @@ PICTURES = {
             "tessellation."
         ),
     },
+    "samply.hypercube.latinized_cvt": {
+        "call": lambda f: f(GRID_LINES, 2),
+        "frame": lambda ax, x: (_square(ax), _lhs_strata(ax), _scatter(ax, x, 30)),
+        "caption": (
+            f"A {GRID_LINES}-point Latinized centroidal Voronoi tessellation in "
+            "the unit square: spread apart like a CVT, with each row and each "
+            "column of the grid holding exactly one point."
+        ),
+    },
     "samply.hypercube.lhs": {
         "call": lambda f: f(GRID_LINES, 2),
         "frame": lambda ax, x: (_square(ax), _lhs_strata(ax), _scatter(ax, x, 30)),

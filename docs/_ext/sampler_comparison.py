@@ -24,6 +24,7 @@ HYPERCUBE = {
     "halton": samply.hypercube.halton,
     "sobol": samply.hypercube.sobol,
     "cvt": samply.hypercube.cvt,
+    "latinized_cvt": samply.hypercube.latinized_cvt,
     "poisson_disk": samply.hypercube.poisson_disk,
 }
 
