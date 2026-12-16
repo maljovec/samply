@@ -94,6 +94,7 @@ def test_poisson_disk_is_the_same_without_storing_pairs(
     np.random.seed(1)
     stored = samply.hypercube.poisson_disk(count, dimensionality)
     monkeypatch.setattr(_poisson_disk, "MAX_STORED_PAIRS", 0)
+    monkeypatch.setattr(_poisson_disk, "MAX_NEIGHBORS", 0)
     np.random.seed(1)
     recomputed = samply.hypercube.poisson_disk(count, dimensionality)
 
@@ -110,3 +111,25 @@ def test_poisson_disk_memory_does_not_grow_with_pairs():
     tracemalloc.stop()
 
     assert peak < 100e6
+
+
+@pytest.mark.parametrize(
+    ("sampler", "count", "dimensionality"),
+    [
+        (samply.hypercube.poisson_disk, 2000, 2),
+        (samply.hypercube.poisson_disk, 1000, 3),
+        (samply.directional.poisson_disk, 1000, 3),
+    ],
+)
+def test_poisson_disk_is_the_same_with_a_heap(
+    sampler, count, dimensionality, monkeypatch
+):
+    # With few neighbors per candidate, the most crowded one comes from a
+    # heap rather than a search of every candidate
+    np.random.seed(2)
+    heap = sampler(count, dimensionality)
+    monkeypatch.setattr(_poisson_disk, "MAX_NEIGHBORS", 0)
+    np.random.seed(2)
+    searched = sampler(count, dimensionality)
+
+    np.testing.assert_array_equal(heap, searched)
