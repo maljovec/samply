@@ -85,6 +85,24 @@ def _dimension_axis(ax):
     ax.set_xlabel("dimension")
 
 
+# Uniform random points are the baseline every design is read against, so they
+# are drawn as a dashed gray reference rather than as one more colored series.
+REFERENCE = {"color": "0.4", "ls": "--", "lw": 1.2, "zorder": 3}
+
+
+def _plot_designs(ax, samplers, values):
+    """Plot each sampler's ``values(name)`` over the dimensions, in a fixed color."""
+    for i, name in enumerate(samplers):
+        if name == "uniform":
+            continue
+        ax.plot(DIMENSIONS, values(name), "o-", color=f"C{i}", label=name, ms=4)
+
+
+def _legend(fig, axes):
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside right center")
+
+
 def hypercube():
     """Compare the hypercube designs with uniform random points."""
     results = _average(HYPERCUBE, HYPERCUBE_COUNT, _hypercube_measures)
@@ -93,19 +111,21 @@ def hypercube():
         "Closest pair\n(higher is fewer clumps)",
         "Largest empty gap\n(lower is fewer holes)",
     ]
-    fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4), layout="constrained")
     for k, (ax, title) in enumerate(zip(axes, titles, strict=True)):
-        for name in HYPERCUBE:
-            ratios = [
+        ax.axhline(1, label="uniform", **REFERENCE)
+        _plot_designs(
+            ax,
+            HYPERCUBE,
+            lambda name, k=k: [
                 results[name, d][k] / results["uniform", d][k] for d in DIMENSIONS
-            ]
-            ax.plot(DIMENSIONS, ratios, "o-", label=name)
+            ],
+        )
         _dimension_axis(ax)
         ax.set_title(title, fontsize="medium")
     axes[0].set_yscale("log")
     axes[0].set_ylabel("relative to uniform random points")
-    axes[0].legend()
-    fig.tight_layout()
+    _legend(fig, axes)
 
 
 def directional():
@@ -115,14 +135,21 @@ def directional():
         "Smallest angle between two directions\n(higher is fewer clumps)",
         "Largest angle to the nearest direction\n(lower is fewer holes)",
     ]
-    fig, axes = plt.subplots(1, 2, figsize=(9, 4))
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
     for k, (ax, title) in enumerate(zip(axes, titles, strict=True)):
-        for name in DIRECTIONAL:
-            angles = [results[name, d][k] for d in DIMENSIONS]
-            ax.plot(DIMENSIONS, angles, "o-", label=name)
+        ax.plot(
+            DIMENSIONS,
+            [results["uniform", d][k] for d in DIMENSIONS],
+            label="uniform",
+            **REFERENCE,
+        )
+        _plot_designs(
+            ax,
+            DIRECTIONAL,
+            lambda name, k=k: [results[name, d][k] for d in DIMENSIONS],
+        )
         _dimension_axis(ax)
         ax.set_title(title, fontsize="medium")
         ax.set_ylim(0, 95)
     axes[0].set_ylabel("degrees")
-    axes[0].legend()
-    fig.tight_layout()
+    _legend(fig, axes)
