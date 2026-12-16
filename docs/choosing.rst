@@ -34,10 +34,9 @@ shows clumps, and the largest empty gap shows holes.
   random points do.
 * :func:`~samply.hypercube.cvt` keeps points farthest apart and leaves the
   smallest holes, by a wide margin in low dimensions. In five dimensions and up
-  it is less even
-  than random points by discrepancy, because each point moves to the center of
-  its region, which pulls points in from the faces and corners where most of
-  the volume of a high-dimensional cube lies.
+  it is less even than random points by discrepancy, because each point moves
+  to the center of its region, which pulls points in from the faces and
+  corners where most of the volume of a high-dimensional cube lies.
 * :func:`~samply.hypercube.poisson_disk` keeps points as far apart as
   :func:`~samply.hypercube.cvt` does, but stays more even than random points
   in every dimension, since it reaches the faces and corners. Its points are
@@ -61,3 +60,28 @@ Directions
 smaller gaps than :func:`~samply.directional.uniform` in every dimension. As
 with points in the hypercube, the advantage shrinks as the dimension grows, and
 in high dimensions any two random directions are already nearly orthogonal.
+
+Cost
+----
+
+How long a sampler takes depends on the machine, so these are rough tiers
+rather than timings.
+
+* **Instant**: the random samplers (:func:`~samply.hypercube.uniform`,
+  :func:`~samply.ball.uniform`, :func:`~samply.directional.uniform`),
+  :func:`~samply.hypercube.grid`, :func:`~samply.hypercube.lhs` and
+  :func:`~samply.hypercube.halton` take milliseconds for thousands of points in
+  any dimension, and memory only for the points themselves.
+* **Seconds**: :func:`~samply.hypercube.cvt` and
+  :func:`~samply.directional.cvt` refine their points over many rounds of
+  random queries, taking under a second for a thousand points in two
+  dimensions and several seconds in ten. They take longer with more points,
+  more dimensions or a smaller ``epsilon``, but little memory.
+* **Seconds, growing quickly in high dimensions**:
+  :func:`~samply.hypercube.poisson_disk` starts from several times as many
+  random points as it returns and removes the most crowded ones. In two or
+  three dimensions only nearby points matter, so ten thousand points take a
+  couple of seconds. In higher dimensions nearly every pair of points is
+  nearby, so the time grows with the square of the number of points: a
+  thousand points in ten dimensions take a few seconds, and five times as
+  many take more than a minute. Its memory stays modest either way.
