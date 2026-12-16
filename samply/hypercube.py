@@ -261,6 +261,43 @@ def halton(
     return qmc.Halton(dimensionality, scramble=True, rng=seed).random(count)
 
 
+def sobol(
+    count: int = 1, dimensionality: int = 2, seed: int = 0
+) -> npt.NDArray[np.float64]:
+    """Take the first points of a scrambled Sobol' sequence.
+
+    Like :func:`halton`, the Sobol' sequence is a deterministic,
+    low-discrepancy sequence that covers the unit hypercube more evenly than
+    random points. It is built from binary digits in every coordinate rather
+    than a different prime base for each, and at a power of 2 points it is
+    somewhat more even than :func:`halton` in any dimension; it is the usual
+    first choice for quasi-Monte Carlo integration. Scrambling randomizes the
+    digits, keeping the sequence's evenness while removing its regular
+    patterns. Pick this for integration or an even cover when ``count`` can be
+    a power of 2, and :func:`halton` when it cannot.
+
+    Sobol' points are most evenly spread when ``count`` is a power of 2 (64,
+    128, 256, ...); other counts lose part of that balance, and SciPy warns
+    about them.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to take; best a power of 2.
+    dimensionality : int
+        The dimensionality of the hypercube.
+    seed : int
+        Selects the scrambling. The same ``seed`` always gives the same
+        points, independent of NumPy's random state.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points in the unit hypercube.
+    """
+    return qmc.Sobol(dimensionality, scramble=True, rng=seed).random(count)
+
+
 # poisson_disk stores each pair of neighbors' weight only up to this many
 # pairs, and computes distances this many values at a time
 _MAX_STORED_PAIRS = 2_000_000

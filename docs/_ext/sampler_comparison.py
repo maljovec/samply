@@ -22,6 +22,7 @@ HYPERCUBE = {
     "uniform": samply.hypercube.uniform,
     "lhs": samply.hypercube.lhs,
     "halton": samply.hypercube.halton,
+    "sobol": samply.hypercube.sobol,
     "cvt": samply.hypercube.cvt,
     "poisson_disk": samply.hypercube.poisson_disk,
 }
@@ -34,7 +35,7 @@ DIRECTIONAL = {
 
 def _sample(name, sampler, count, dimensionality, seed):
     np.random.seed(seed)
-    if name == "halton":
+    if name in ("halton", "sobol"):
         return sampler(count, dimensionality, seed=seed)
     return sampler(count, dimensionality)
 

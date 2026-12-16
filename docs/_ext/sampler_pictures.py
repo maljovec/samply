@@ -141,6 +141,14 @@ PICTURES = {
             "square, a low-discrepancy cover with no clumps or gaps."
         ),
     },
+    "samply.hypercube.sobol": {
+        "call": lambda f: f(256, 2),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
+        "caption": (
+            "The first 256 points of a scrambled Sobol' sequence in the unit "
+            "square, a low-discrepancy cover with no clumps or gaps."
+        ),
+    },
     "samply.hypercube.poisson_disk": {
         "call": lambda f: f(300, 2),
         "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
