@@ -81,18 +81,13 @@ def grassmannian(
         raise ValueError(
             "target_dimensionality must be between 1 and data_dimensionality."
         )
-    basis = np.eye(data_dimensionality, target_dimensionality)
-    samples = []
-    # Using Shusen's notation from:
+    # Section 3.1 (Uniform Sampling) of
     # http://www.sci.utah.edu/~shusenl/publications/EuroVis-Grassmannian.pdf
-    #   (Section 3.1 Uniform Sampling)
-    for _ in range(count):
-        S = np.random.randn(data_dimensionality, data_dimensionality)
-        # The first columns of Q span the same subspace as those of S, which
-        # is uniform on the Grassmannian; their signs don't matter.
-        Q, _ = np.linalg.qr(S)
-        samples.append(np.dot(Q, basis))
-    return samples
+    S = np.random.randn(count, data_dimensionality, data_dimensionality)
+    # The first columns of each Q span the same subspace as those of its S,
+    # which is uniform on the Grassmannian; their signs don't matter.
+    Q, _ = np.linalg.qr(S)
+    return list(Q[:, :, :target_dimensionality])
 
 
 def orthogonal_ball(
@@ -128,13 +123,7 @@ def orthogonal_ball(
     dimensionality = len(vector)
     subspace_basis = _orthogonal_complement(vector)
 
-    pseudoSamples = ball.uniform(count, dimensionality - 1)
-
-    samples = np.zeros((len(pseudoSamples), dimensionality))
-    for i, Xi in enumerate(pseudoSamples):
-        samples[i, :] = np.dot(Xi, subspace_basis)
-
-    return samples
+    return ball.uniform(count, dimensionality - 1) @ subspace_basis
 
 
 def orthogonal_directional(
@@ -170,10 +159,4 @@ def orthogonal_directional(
     dimensionality = len(vector)
     subspace_basis = _orthogonal_complement(vector)
 
-    pseudoSamples = directional._random_directions(count, dimensionality - 1)
-
-    samples = np.zeros((len(pseudoSamples), dimensionality))
-    for i, Xi in enumerate(pseudoSamples):
-        samples[i, :] = np.dot(Xi, subspace_basis)
-
-    return samples
+    return directional._random_directions(count, dimensionality - 1) @ subspace_basis

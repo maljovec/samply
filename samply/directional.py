@@ -48,13 +48,8 @@ def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
             )
         return np.random.permutation(np.array([[-1.0], [1.0]]))[:count]
 
-    samples = np.zeros((count, dimensionality))
-    for i in range(count):
-        X = np.random.normal(0, 1, dimensionality)
-        X /= np.linalg.norm(X)
-        samples[i, :] = X
-
-    return samples
+    samples = np.random.normal(size=(count, dimensionality))
+    return samples / np.linalg.norm(samples, axis=1, keepdims=True)
 
 
 def _random_directions(count: int, dimensionality: int) -> npt.NDArray[np.float64]:
