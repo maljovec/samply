@@ -23,6 +23,7 @@ HYPERCUBE = {
     "lhs": samply.hypercube.lhs,
     "halton": samply.hypercube.halton,
     "cvt": samply.hypercube.cvt,
+    "latinized_cvt": samply.hypercube.latinized_cvt,
     "poisson_disk": samply.hypercube.poisson_disk,
 }
 

@@ -229,6 +229,41 @@ def lhs(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     return qmc.LatinHypercube(dimensionality, rng=rng).random(count)
 
 
+def latinized_cvt(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
+    """Sample a centroidal Voronoi tessellation, then make it a Latin hypercube.
+
+    The points start as a :func:`cvt` of the unit hypercube. Then, in each
+    coordinate, the point with the i-th smallest value moves to the center of
+    the i-th of ``count`` equal intervals, so every one-dimensional projection
+    is evenly spread, as in :func:`lhs`. This is the Latinized CVT of V. Saka,
+    M. Gunzburger and J. Burkardt ("Latinized, improved LHS, and CVT point
+    sets in hypercubes", International Journal of Numerical Analysis and
+    Modeling 4(3-4), 2007). The points stay well apart, though less so than a
+    plain :func:`cvt` in low dimensions, and unlike :func:`cvt` they keep
+    covering the hypercube evenly in five or more dimensions, where a plain
+    CVT pulls its points away from the faces. Pick this for a design that
+    needs both even spacing and evenly covered inputs, as in computer
+    experiments.
+
+    It costs the same as :func:`cvt`.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    dimensionality : int
+        The dimensionality of the hypercube.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, dimensionality)`` array of points in the unit hypercube.
+    """
+    points = cvt(count, dimensionality)
+    ranks = np.argsort(np.argsort(points, axis=0), axis=0)
+    return (ranks + 0.5) / count
+
+
 def halton(
     count: int = 1, dimensionality: int = 2, seed: int = 0
 ) -> npt.NDArray[np.float64]:
