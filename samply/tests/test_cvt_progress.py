@@ -6,7 +6,7 @@ import pytest
 
 import samply
 
-SAMPLERS = [samply.directional.cvt, samply.hypercube.cvt]
+SAMPLERS = [samply.directional.cvt, samply.hypercube.cvt, samply.ball.cvt]
 
 
 @pytest.mark.parametrize("cvt", SAMPLERS)

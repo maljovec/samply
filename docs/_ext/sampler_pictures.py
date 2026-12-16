@@ -197,6 +197,30 @@ PICTURES = {
             + SHADING_NOTE.format(module="ball")
         ),
     },
+    "samply.ball.cvt": {
+        "call": lambda f: f(64, 2),
+        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x, 16)),
+        "caption": (
+            "64 points in the unit disk, placed by a centroidal Voronoi "
+            "tessellation of the disk."
+        ),
+    },
+    "samply.ball.poisson_disk": {
+        "call": lambda f: f(64, 2),
+        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x, 16)),
+        "caption": (
+            "64 points in the unit disk from Poisson disk sample elimination: "
+            "random, but no two of them close together."
+        ),
+    },
+    "samply.ball.sobol": {
+        "call": lambda f: f(64, 2),
+        "frame": lambda ax, x: (_circle(ax), _scatter(ax, x, 16)),
+        "caption": (
+            "The first 64 points of a scrambled Sobol' sequence, mapped into "
+            "the unit disk by radius and angle."
+        ),
+    },
     "samply.directional.uniform": {
         "call": lambda f: f(DIRECTIONS, 2),
         "frame": _circle_design,
