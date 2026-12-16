@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import numpy as np
 import numpy.typing as npt
@@ -91,16 +91,24 @@ def grassmannian(
 
 
 def orthogonal_ball(
-    vector: Sequence[float] | npt.NDArray[np.floating], count: int = 1
+    vector: Sequence[float] | npt.NDArray[np.floating],
+    count: int = 1,
+    *,
+    sampler: Callable[[int, int], npt.NDArray[np.floating]] = ball.uniform,
 ) -> npt.NDArray[np.float64]:
-    """Sample points uniformly from the unit ball orthogonal to a vector.
+    """Sample points from the unit ball orthogonal to a vector.
 
-    The points are uniform in the unit ball of the hyperplane through the
-    origin that ``vector`` is normal to: a flat disk in 3-D. They are drawn
-    with :func:`samply.ball.uniform` one dimension down and mapped into the
-    hyperplane. Pick this for random offsets that leave the component along
+    The points lie in the unit ball of the hyperplane through the origin that
+    ``vector`` is normal to: a flat disk in 3-D. They are drawn with
+    ``sampler`` one dimension down and mapped into the hyperplane by an
+    orthonormal basis, which preserves distances, so the points are exactly
+    as well spaced as the sampler makes them. By default they are uniform at
+    random. Pick this for random offsets that leave the component along
     ``vector`` unchanged, such as steps that stay on a level set of a linear
     function whose gradient is ``vector``.
+
+    For well-spaced points rather than random ones, pass any space-filling
+    sampler of the unit ball from :mod:`samply.ball` as ``sampler``.
 
     Parameters
     ----------
@@ -108,6 +116,11 @@ def orthogonal_ball(
         The normal of the hyperplane; it need not have unit length.
     count : int
         The number of points to sample.
+    sampler : callable
+        Called as ``sampler(count, len(vector) - 1)``, it must return a
+        ``(count, len(vector) - 1)`` array of points in the unit ball of that
+        dimension, such as a sampler from :mod:`samply.ball`. Defaults to
+        :func:`samply.ball.uniform`.
 
     Returns
     -------
@@ -123,19 +136,31 @@ def orthogonal_ball(
     dimensionality = len(vector)
     subspace_basis = _orthogonal_complement(vector)
 
-    return ball.uniform(count, dimensionality - 1) @ subspace_basis
+    return sampler(count, dimensionality - 1) @ subspace_basis
 
 
 def orthogonal_directional(
-    vector: Sequence[float] | npt.NDArray[np.floating], count: int = 1
+    vector: Sequence[float] | npt.NDArray[np.floating],
+    count: int = 1,
+    *,
+    sampler: Callable[[int, int], npt.NDArray[np.floating]] = directional.uniform,
 ) -> npt.NDArray[np.float64]:
-    """Sample unit vectors uniformly at random orthogonal to a vector.
+    """Sample unit vectors orthogonal to a vector.
 
-    Every unit vector orthogonal to ``vector`` is equally likely: a circle in
-    3-D, and only the two opposite directions perpendicular to ``vector`` in
-    2-D, each drawn as often as needed. Pick this for random directions that
-    leave the component along ``vector`` unchanged, such as search directions
-    along a level set of a function whose gradient is ``vector``.
+    The directions are drawn with ``sampler`` one dimension down and mapped
+    into the hyperplane ``vector`` is normal to by an orthonormal basis, which
+    preserves distances, so they are exactly as well spaced as the sampler
+    makes them. By default every unit vector orthogonal to ``vector`` is
+    equally likely: a circle in 3-D, and only the two opposite directions
+    perpendicular to ``vector`` in 2-D, each drawn as often as needed. Pick
+    this for random directions that leave the component along ``vector``
+    unchanged, such as search directions along a level set of a function
+    whose gradient is ``vector``.
+
+    For well-spaced directions rather than random ones, pass a space-filling
+    sampler such as :func:`samply.directional.poisson_disk` or
+    :func:`samply.directional.cvt` as ``sampler``, for example
+    ``orthogonal_directional(vector, 40, sampler=directional.poisson_disk)``.
 
     Parameters
     ----------
@@ -144,6 +169,13 @@ def orthogonal_directional(
         length.
     count : int
         The number of directions to sample.
+    sampler : callable
+        Called as ``sampler(count, len(vector) - 1)``, it must return a
+        ``(count, len(vector) - 1)`` array of unit vectors, such as a sampler
+        from :mod:`samply.directional`. Defaults to
+        :func:`samply.directional.uniform`, except that in 2-D the default
+        repeats the two directions as often as needed, so any ``count``
+        works.
 
     Returns
     -------
@@ -154,9 +186,14 @@ def orthogonal_directional(
     Raises
     ------
     ValueError
-        If ``vector`` is zero or has only one element.
+        If ``vector`` is zero or has only one element, or if a sampler other
+        than the default is asked for more than two directions in 2-D, as the
+        samplers of :mod:`samply.directional` reject that.
     """
     dimensionality = len(vector)
     subspace_basis = _orthogonal_complement(vector)
 
-    return directional._random_directions(count, dimensionality - 1) @ subspace_basis
+    if sampler is directional.uniform:
+        # Unlike uniform, this allows repeats when there are only two directions
+        sampler = directional._random_directions
+    return sampler(count, dimensionality - 1) @ subspace_basis
