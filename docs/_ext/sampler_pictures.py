@@ -141,6 +141,14 @@ PICTURES = {
             "square, a low-discrepancy cover with no clumps or gaps."
         ),
     },
+    "samply.hypercube.poisson_disk": {
+        "call": lambda f: f(300, 2),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
+        "caption": (
+            "300 points in the unit square from Poisson disk sample elimination: "
+            "random, but no two of them close together."
+        ),
+    },
     "samply.hypercube.multimodal": {
         "call": lambda f: f(600, 2),
         "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
