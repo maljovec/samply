@@ -1,23 +1,24 @@
 Theory
 ======
 
-This page explains the ideas samply is organized around, so that the module
-and function names, and the gaps between them, make sense. For practical
-advice on which sampler to use, see :doc:`choosing`.
+This page explains the ideas samply is organized around, and the design of
+samply 1.0 that follows from them. For practical advice on which sampler to
+use, see :doc:`choosing`.
 
 What samply is for
 ------------------
 
-samply generates sets of points for exploring, testing and visualizing
-functions and algorithms. Typical uses are:
+samply generates sets of points in arbitrary dimension for exploring, testing,
+and visualizing functions and algorithms.
+Typical uses are:
 
 * designs of computer experiments: where to run a simulation, or evaluate a
   model, when each run is expensive;
 * sets of directions to search or look along, or subspaces to project data
   onto;
-* test data with a known shape, such as a shell with a hole in it, for
-  checking that an analysis finds that shape. This is a side feature: the
-  core of samply is placing points.
+* seeding a point sample of a continuous domain to impose structure such as a
+  neighborhood graph from ``nglpy`` for approximating a manifold with a
+  1-skeleton.
 
 Three independent choices
 -------------------------
@@ -26,8 +27,10 @@ Every set of points samply makes comes from three choices, which can be made
 independently of each other.
 
 **Domain**
-   Where the points may lie: a cube, a ball, the directions in some number of
-   dimensions, the subspaces of a space, or a shape such as a shell.
+   Where the points may lie: within a hypercube, within a unit ball, the
+   directions in some number of dimensions (the surface of that unit ball),
+   the subspaces of a higher-dimensional space, or, in limited capacity,
+   constrained to a predefined shape within one of these domains.
 
 **Density**
    How likely each place in the domain is. Most samplers are uniform, so every
@@ -60,33 +63,37 @@ That distance is what space-filling strategies spread points by, and what
 
 .. list-table::
    :header-rows: 1
-   :widths: 22 33 45
+   :widths: 20 40 40
 
    * - Domain
      - What a point is
      - Distance
-   * - Hypercube
-     - A point in the solid unit cube :math:`[0, 1]^d`
-     - Straight-line distance; optionally *wrapped*, as if the cube were
-       tiled, so points near opposite faces count as close
+   * - Box
+     - A point in the solid unit hypercube :math:`[0, 1]^d`
+     - Straight-line distance; optionally *periodic*, as if the cube were
+       tiled, so points near opposite faces count as close. A periodic box
+       is the flat torus, the natural domain for angles and phases.
    * - Ball
      - A point in the solid unit ball, the interior of the hypersphere
      - Straight-line distance
-   * - Directions
-     - A unit vector: a point on the hypersphere, the surface of the ball
+   * - Sphere
+     - A unit vector, or direction: a point on the hypersphere, the surface
+       of the ball
      - The angle between two directions
-   * - A hyperplane's ball or directions
-     - A point of the ball, or a direction, orthogonal to a given vector
-     - As for the ball or the directions, one dimension down
-   * - Subspaces (the Grassmannian)
+   * - Simplex
+     - Nonnegative coordinates that sum to 1: a mixture, or a composition
+     - Straight-line distance
+   * - Grassmannian
      - A :math:`k`-dimensional subspace through the origin of
        :math:`d`-dimensional space
      - The principal angles between two subspaces, combined into the
        *chordal distance* :math:`\sqrt{\sum_i \sin^2 \theta_i}`
 
-So :mod:`samply.ball` samples the solid interior, and
-:mod:`samply.directional` samples the hypersphere, its surface. A ball in two
-dimensions is a disk, and the hypersphere is a circle.
+A ball is solid; the hypersphere is its surface. In two dimensions they are a
+disk and a circle. A *hyperplane*, in contrast, is a flat sheet one dimension
+down, such as all the points orthogonal to a vector. It is infinite, so it
+cannot be sampled uniformly on its own, but the ball or the directions within
+it can.
 
 A sample of a subspace is returned as an orthonormal basis, but which basis is
 arbitrary: rotating it within the subspace gives the same sample. Likewise, a
@@ -94,56 +101,73 @@ line through the origin meets the hypersphere at two opposite points, which
 are the same sample. So spacing subspaces evenly is not the same as spacing
 their basis vectors evenly; distances must compare whole subspaces.
 
-How a domain is defined: mapped or carved
-------------------------------------------
+Every domain is named by its *ambient* dimension, the number of coordinates
+each point has. Its *intrinsic* dimension, the number of directions one can
+move within it, can be smaller: the directions in three dimensions form a
+two-dimensional surface, and the simplex in three dimensions is a triangle.
 
-There are two general ways to put points into a domain, given points from a
-simple one such as the unit cube.
+The design of samply 1.0
+------------------------
 
-**Mapped.**
-   A function carries points from the cube into the domain. If the function
-   keeps areas in proportion (it is *measure-preserving*), uniform points stay
-   uniform, and the strategies that only make sense in a cube, such as Latin
-   hypercubes and the Halton and Sobol' sequences, carry over.
-   :func:`ball.sobol() <samply.ball.sobol>` works this way.
+samply 1.0 is organized by these three choices. Each strategy is one
+function, and each domain is one small object, so that every strategy works
+on every domain where it makes sense:
 
-   But a map is like a texture stretched over a surface: where it stretches,
-   points spread apart, and where it squeezes, they bunch up. Densities can be
-   corrected afterward, but spacing cannot. For example, any star-shaped
-   domain, one where every point can see a center, is the ball with each ray
-   stretched to the boundary. The more unevenly the rays stretch, the worse
-   the spacing.
+.. code-block:: python
 
-**Carved.**
-   The domain only needs an *inside test*, plus a simple shape around it.
-   Candidate points are drawn in the simple shape, and those outside the
-   domain are thrown away (*rejection*). This keeps independent random
-   sampling exact, and Poisson disk sampling keeps its quality: it only needs
-   candidates inside the domain and the domain's volume, which the share of
-   candidates kept estimates. CVT works too, as long as points that leave a
-   non-convex domain are pulled back in.
+   import samply
 
-   Carving loses the guarantees of the cube-only strategies, and it can be
-   costly: the share of candidates kept is the domain's volume over the
-   simple shape's, which collapses for thin domains in high dimensions. Only
-   about 0.25% of the 10-dimensional cube lies inside its ball, for example.
+   samply.poisson_disk(100, samply.Ball(3))
+   samply.cvt(500, samply.Sphere(10))
+   samply.sobol(256, samply.Simplex(4))
+   samply.uniform(20, samply.Grassmannian(5, 2))
+   samply.cvt(40, samply.Sphere(3).orthogonal_to(v))
 
-A domain can offer either or both. A strategy uses the map when there is one,
-and falls back to carving otherwise.
+The names on this page are the plan, not yet the code.
 
-.. plot::
-   :caption: The same 150 Poisson disk points, in the unit disk (left) and
-      mapped into a smaller flower-shaped domain by stretching each ray and
-      evening out the angles (middle). The map keeps the points uniform, but
-      squeezes them together in the lobes and the notches between them. On the
-      right, Poisson disk points carved from the flower directly stay evenly
-      spaced.
+Domains
+~~~~~~~
 
-   import theory_pictures
-   theory_pictures.mapped_vs_carved()
+A domain is an immutable object holding its parameters, such as its dimension,
+and answering a few questions about itself. Strategies only ever ask these
+questions; they never check which domain they were given. Any object that
+answers them is a domain, so new domains need no changes to samply.
 
-What each strategy needs from a domain
---------------------------------------
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Member
+     - Answers
+   * - ``dimension``, ``manifold_dimension``
+     - Its ambient and intrinsic dimensions
+   * - ``volume``
+     - Its volume, or area, in its intrinsic dimension
+   * - ``uniform(count, rng)``
+     - Independent uniform random points
+   * - ``embed(points)``
+     - Coordinates in which straight-line distance is the domain's distance,
+       and ``period``, where distances wrap around
+   * - ``project(points)``
+     - The nearest points of the domain, for points that have left it
+   * - ``from_cube(points)`` (optional)
+     - A map from the unit cube into the domain that keeps uniform points
+       uniform
+
+The first release has five primitive domains, ``Box``, ``Ball``, ``Sphere``,
+``Simplex`` and ``Grassmannian``, and two ways to build new domains from them:
+
+* ``domain.orthogonal_to(vector)`` keeps only the part orthogonal to a vector:
+  the ball or directions of a hyperplane;
+* ``domain.transform(matrix, offset)`` applies a linear map: an ellipsoid is a
+  transformed ball, and a box of any size is a transformed unit box.
+
+Strategies
+~~~~~~~~~~
+
+Every strategy is called as ``strategy(count, domain, *, rng=None, ...)``. It
+returns an array of ``count`` points, shaped ``(count, dimension)``, or
+``(count, dimension, k)`` for subspaces.
 
 .. list-table::
    :header-rows: 1
@@ -151,107 +175,120 @@ What each strategy needs from a domain
 
    * - Strategy
      - Needs from the domain
-   * - Independent random
-     - A uniform random draw (by a map or by carving)
-   * - Stratified (LHS, grid)
-     - A measure-preserving map from the cube
-   * - Low-discrepancy (Halton, Sobol')
-     - A measure-preserving map from the cube
-   * - Poisson disk
-     - A uniform random draw, the domain's dimension and volume, and its
-       distance (with wrapping, where it applies)
-   * - CVT
-     - A uniform random draw, its distance, and a way to project a centroid
-       back into the domain (for directions, scaling it to unit length; for
-       subspaces, taking the nearest subspace)
+   * - ``uniform``
+     - ``uniform``
+   * - ``lhs``, ``halton``, ``sobol``
+     - ``from_cube``
+   * - ``poisson_disk``
+     - ``uniform``, ``embed``, ``manifold_dimension`` and ``volume``
+   * - ``cvt``
+     - ``uniform``, ``embed`` and ``project``
+   * - ``latinized_cvt``, ``grid``
+     - A ``Box``: both are defined by the cube's coordinates
 
-Not every pair is useful. A Latin hypercube only means something through a
-map from the cube, where each coordinate has its own intervals. How best to
-map a low-discrepancy sequence onto subspaces is an open question. The
-space-filling strategies need the least from a domain, so they work almost
-everywhere.
+When a domain cannot answer what a strategy needs, the strategy raises a
+``TypeError`` naming what is missing. For example, the Grassmannian has no map
+from the cube, since how best to spread a low-discrepancy sequence over
+subspaces is an open question, so ``sobol`` on it is an error.
 
-Density
--------
+Randomness and density
+~~~~~~~~~~~~~~~~~~~~~~
 
-Uniform is the default density. Other densities, such as a Gaussian, a
-mixture of Gaussian clusters, or noise around a curve, are useful as test
-data, and for designs that should put more points where the action is.
+* Every strategy takes ``rng``: a seed or a :class:`numpy.random.Generator`.
+  The same ``rng`` gives the same points.
+* Every strategy reserves a ``density`` argument. The first release is uniform
+  only, and each strategy will accept densities when it supports them. This
+  is not the same change for every strategy: random sampling needs a way to
+  draw from the density; a CVT weights its centroids, but its points then
+  follow the density raised to :math:`d / (d + 2)`, so the weights must
+  correct for that (Du, Faber and Gunzburger); Poisson disk sampling lets its
+  spacing grow where the density is low (Yuksel); and Latin hypercubes and
+  low-discrepancy sequences only follow a density easily when its
+  coordinates are independent.
 
-Random sampling handles any density that can be drawn from. Space-filling
-strategies extend to non-uniform densities too: a CVT can weight each
-region's centroid by the density (Du, Faber and Gunzburger), and Poisson disk
-elimination can let its spacing grow where the density is low (Yuksel). Both
-give well-spaced points that still follow the density.
-
-What samply offers today
-------------------------
+From today's samplers
+~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
-   :stub-columns: 1
-   :widths: 20 16 22 18 24
+   :widths: 45 55
 
-   * - Domain
-     - Random
-     - Stratified
-     - Low-discrepancy
-     - Space-filling
-   * - Hypercube
-     - :func:`~samply.hypercube.uniform`
-     - :func:`~samply.hypercube.lhs`, :func:`~samply.hypercube.grid`,
-       :func:`~samply.hypercube.latinized_cvt`
-     - :func:`~samply.hypercube.halton`, :func:`~samply.hypercube.sobol`
-     - :func:`~samply.hypercube.cvt`, :func:`~samply.hypercube.poisson_disk`,
-       :func:`~samply.hypercube.latinized_cvt`
-   * - Ball
-     - :func:`~samply.ball.uniform`
-     - --
-     - :func:`~samply.ball.sobol`
-     - :func:`~samply.ball.cvt`, :func:`~samply.ball.poisson_disk`
-   * - Directions
-     - :func:`~samply.directional.uniform`
-     - --
-     - --
-     - :func:`~samply.directional.cvt`,
-       :func:`~samply.directional.poisson_disk`
-   * - A hyperplane's ball
-     - :func:`~samply.subspace.orthogonal_ball`
-     - --
-     - through ``sampler``
-     - through ``sampler``
-   * - A hyperplane's directions
-     - :func:`~samply.subspace.orthogonal_directional`
-     - --
-     - --
-     - through ``sampler``
-   * - Subspaces
-     - :func:`~samply.subspace.grassmannian`
-     - --
-     - --
-     - --
-   * - Shells
-     - :func:`~samply.shape.shell`, :func:`~samply.shape.concentric_shells`
-     - --
-     - --
-     - --
+   * - Today
+     - In 1.0
+   * - ``hypercube.<strategy>(count, d)``
+     - ``<strategy>(count, Box(d))``
+   * - ``hypercube.poisson_disk(count, d)``
+     - ``poisson_disk(count, Box(d, periodic=True))``
+   * - ``ball.<strategy>(count, d)``
+     - ``<strategy>(count, Ball(d))``
+   * - ``directional.<strategy>(count, d)``
+     - ``<strategy>(count, Sphere(d))``
+   * - ``subspace.grassmannian(count, d, k)``
+     - ``uniform(count, Grassmannian(d, k))``
+   * - ``subspace.orthogonal_ball(v, count, sampler=s)``
+     - ``s(count, Ball(len(v)).orthogonal_to(v))``
+   * - ``subspace.orthogonal_directional(v, count, sampler=s)``
+     - ``s(count, Sphere(len(v)).orthogonal_to(v))``
+   * - ``hypercube.normal``, ``hypercube.multimodal`` and ``shape.*``
+     - ``datasets.*``: test data, drawn at random
 
-"Through ``sampler``" means the function takes any sampler of its domain, one
-dimension down, through its ``sampler`` argument.
+What samply does not do
+-----------------------
 
-The other functions are densities rather than domains:
-:func:`~samply.hypercube.normal` and :func:`~samply.hypercube.multimodal` are
-Gaussian densities in the cube, and :func:`~samply.shape.cross`,
-:func:`~samply.shape.curve` and :func:`~samply.shape.stripes` are noise around
-lines and curves. All of them are drawn at random, as test data.
+samply builds on other libraries where they already do the job well, and
+does not try to replace them. Its own job is narrow: space-filling and
+low-discrepancy designs, asked for by count, on domains other than the box,
+through one interface. None of the libraries below offers that; outside it,
+they are often the better choice.
 
-Where this is heading
----------------------
+**Sampling a box?**
+   `scipy.stats.qmc`_ may be all you need. It has the Sobol', Halton and Latin
+   hypercube designs samply uses underneath, Poisson disk sampling by radius,
+   and measures of discrepancy. `PyDOE`_ adds classical designs (factorials,
+   Box-Behnken, central composite, optimized Latin hypercubes), and `SALib`_
+   the designs for sensitivity analysis.
 
-samply 1.0 will be organized by these three choices, so that every strategy
-works on every domain where it makes sense, and new domains, such as any shape
-with an inside test, get every strategy at once. The empty cells above are
-that work.
+**Following a distribution?**
+   `chaospy`_ and `OpenTURNS`_ map low-discrepancy and Latin hypercube designs
+   onto almost any probability distribution. Until samply's ``density``
+   arrives, use them for non-uniform designs.
+
+**Working with manifolds?**
+   `geomstats`_ models spheres, Grassmannians, rotations and many more, with
+   their distances and random points, but no space-filling or low-discrepancy
+   designs. :mod:`scipy.stats` draws random directions, rotations and points
+   of the simplex, and `healpy`_ gives HEALPix, the standard near-uniform
+   grids on the 2-sphere.
+
+**Mixtures?**
+   `PyDOE`_ has the classical structured designs on the simplex, including
+   constrained ones.
+
+**Polytopes?**
+   Domains bounded by linear constraints, :math:`Ax \le b`, are sampled
+   uniformly by random walks in `hopsy`_, `volesti`_ and `BoTorch`_.
+
+**Meshes and huge point clouds?**
+   `Open3D`_ (by sample elimination, as samply does) and
+   `point-cloud-utils`_ sample triangle meshes, at scales samply is not built
+   for. samply runs on NumPy and SciPy, and is comfortable from a handful up
+   to around a hundred thousand points.
+
+samply also does not handle discrete or categorical variables, or mixes of
+them with continuous ones.
+
+.. _scipy.stats.qmc: https://docs.scipy.org/doc/scipy/reference/stats.qmc.html
+.. _PyDOE: https://pydoe.github.io/pydoe/
+.. _SALib: https://salib.readthedocs.io/
+.. _chaospy: https://chaospy.readthedocs.io/
+.. _OpenTURNS: https://openturns.github.io/openturns/latest/
+.. _geomstats: https://geomstats.github.io/
+.. _healpy: https://healpy.readthedocs.io/
+.. _hopsy: https://modsim.github.io/hopsy/
+.. _volesti: https://github.com/GeomScale/volesti
+.. _BoTorch: https://botorch.readthedocs.io/en/latest/utils.html
+.. _Open3D: https://www.open3d.org/docs/release/python_api/open3d.geometry.TriangleMesh.html
+.. _point-cloud-utils: https://fwilliams.info/point-cloud-utils/
 
 References
 ----------
