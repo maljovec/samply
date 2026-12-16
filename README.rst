@@ -77,6 +77,7 @@ listed above. They include:
 * Latinized CVT - a CVT adjusted so every one-dimensional projection is evenly spread, as in LHS (available for hypercube)
 * LHS - a Latin hypercube sampling design of points constrained to the space (available for hypercube)
 * Halton - a deterministic, low-discrepancy sequence of points (available for hypercube)
+* Sobol - a scrambled Sobol' low-discrepancy sequence of points (available for hypercube)
 * Poisson disk - random points no two of which are close together, by weighted sample elimination (available for hypercube)
 
 The python CVT code is adapted from a C++ implementation provided by

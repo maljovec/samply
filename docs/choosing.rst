@@ -5,9 +5,10 @@ samply's samplers fall into two groups. The space-filling designs in
 :mod:`samply.hypercube`, :mod:`samply.ball`, :mod:`samply.directional` and
 :mod:`samply.subspace` place points to cover a space, for experiments,
 integration or search. The synthetic test data in :mod:`samply.shape`, plus
-:func:`samply.hypercube.normal` and :func:`samply.hypercube.multimodal`, are
-fixed shapes and clusters built as test sets for topology and clustering
-experiments; they are not designs for covering a space.
+:func:`hypercube.normal() <samply.hypercube.normal>` and
+:func:`hypercube.multimodal() <samply.hypercube.multimodal>`, are fixed shapes
+and clusters built as test sets for topology and clustering experiments; they
+are not designs for covering a space.
 
 The figures below compare the designs as the dimension grows, averaged over a
 few seeds.
@@ -27,24 +28,24 @@ shows clumps, and the largest empty gap shows holes.
    import sampler_comparison
    sampler_comparison.hypercube()
 
-* :func:`~samply.hypercube.halton` is the most even by discrepancy in every
+* :func:`hypercube.halton() <samply.hypercube.halton>` is the most even by discrepancy in every
   dimension, and it can be extended by asking for more points.
-* :func:`~samply.hypercube.lhs` guarantees evenly spread one-dimensional
+* :func:`hypercube.lhs() <samply.hypercube.lhs>` guarantees evenly spread one-dimensional
   projections, but not much more: it clumps and leaves holes about as often as
   random points do.
-* :func:`~samply.hypercube.cvt` keeps points farthest apart and leaves the
+* :func:`hypercube.cvt() <samply.hypercube.cvt>` keeps points farthest apart and leaves the
   smallest holes, by a wide margin in low dimensions. In five dimensions and up
   it is less even than random points by discrepancy, because each point moves
   to the center of its region, which pulls points in from the faces and
   corners where most of the volume of a high-dimensional cube lies.
-* :func:`~samply.hypercube.poisson_disk` keeps points as far apart as
-  :func:`~samply.hypercube.cvt` does, but stays more even than random points
+* :func:`hypercube.poisson_disk() <samply.hypercube.poisson_disk>` keeps points as far apart as
+  :func:`hypercube.cvt() <samply.hypercube.cvt>` does, but stays more even than random points
   in every dimension, since it reaches the faces and corners. Its points are
   random rather than settled into a regular pattern.
 * By 20 dimensions, a few hundred points from any design look much like random
   points: covering a high-dimensional space evenly takes far more points.
 
-:func:`~samply.hypercube.grid` is left out, since it only makes a complete grid
+:func:`hypercube.grid() <samply.hypercube.grid>` is left out, since it only makes a complete grid
 when the number of points is a perfect power of the dimension.
 
 Directions
@@ -56,8 +57,8 @@ Directions
    import sampler_comparison
    sampler_comparison.directional()
 
-:func:`~samply.directional.cvt` keeps directions farther apart and leaves
-smaller gaps than :func:`~samply.directional.uniform` in every dimension. As
+:func:`directional.cvt() <samply.directional.cvt>` keeps directions farther apart and leaves
+smaller gaps than :func:`directional.uniform() <samply.directional.uniform>` in every dimension. As
 with points in the hypercube, the advantage shrinks as the dimension grows, and
 in high dimensions any two random directions are already nearly orthogonal.
 
@@ -67,18 +68,18 @@ Cost
 How long a sampler takes depends on the machine, so these are rough tiers
 rather than timings.
 
-* **Instant**: the random samplers (:func:`~samply.hypercube.uniform`,
-  :func:`~samply.ball.uniform`, :func:`~samply.directional.uniform`),
-  :func:`~samply.hypercube.grid`, :func:`~samply.hypercube.lhs` and
-  :func:`~samply.hypercube.halton` take milliseconds for thousands of points in
+* **Instant**: the random samplers (:func:`hypercube.uniform() <samply.hypercube.uniform>`,
+  :func:`ball.uniform() <samply.ball.uniform>`, :func:`directional.uniform() <samply.directional.uniform>`),
+  :func:`hypercube.grid() <samply.hypercube.grid>`, :func:`hypercube.lhs() <samply.hypercube.lhs>` and
+  :func:`hypercube.halton() <samply.hypercube.halton>` take milliseconds for thousands of points in
   any dimension, and memory only for the points themselves.
-* **Seconds**: :func:`~samply.hypercube.cvt` and
-  :func:`~samply.directional.cvt` refine their points over many rounds of
+* **Seconds**: :func:`hypercube.cvt() <samply.hypercube.cvt>` and
+  :func:`directional.cvt() <samply.directional.cvt>` refine their points over many rounds of
   random queries, taking under a second for a thousand points in two
   dimensions and several seconds in ten. They take longer with more points,
   more dimensions or a smaller ``epsilon``, but little memory.
 * **Seconds, growing quickly in high dimensions**:
-  :func:`~samply.hypercube.poisson_disk` starts from several times as many
+  :func:`hypercube.poisson_disk() <samply.hypercube.poisson_disk>` starts from several times as many
   random points as it returns and removes the most crowded ones. In two or
   three dimensions only nearby points matter, so ten thousand points take a
   couple of seconds. In higher dimensions nearly every pair of points is
