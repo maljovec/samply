@@ -50,6 +50,33 @@ shows clumps, and the largest empty gap shows holes.
 :func:`hypercube.grid() <samply.hypercube.grid>` is left out, since it only makes a complete grid
 when the number of points is a perfect power of the dimension.
 
+Points in the ball
+------------------
+
+Each design is measured against the same number of uniform random points, as
+in the hypercube.
+
+.. plot::
+   :caption: 256 points from each ball design, relative to 256 uniform random
+      points (the dashed line at 1). A good design sits above the dashed line
+      on the left and below it on the right.
+
+   import sampler_comparison
+   sampler_comparison.ball()
+
+* :func:`ball.poisson_disk() <samply.ball.poisson_disk>` keeps points farthest
+  apart in every dimension, though by ten dimensions it leaves holes as large
+  as random points do.
+* :func:`ball.cvt() <samply.ball.cvt>` leaves the smallest holes in every
+  dimension. Like :func:`hypercube.cvt() <samply.hypercube.cvt>`, it pulls its
+  points in from the surface, where most of a high-dimensional ball's volume
+  lies, and by 20 dimensions its closest pair is closer than random.
+* :func:`ball.sobol() <samply.ball.sobol>` maps a low-discrepancy sequence into
+  the ball. Its points are closer together than the other two's in low
+  dimensions, but better spaced than random points in every dimension, and it
+  costs little more than random points and can be extended by asking for
+  more points.
+
 Directions
 ----------
 
@@ -74,16 +101,19 @@ rather than timings.
 
 * **Instant**: the random samplers (:func:`hypercube.uniform() <samply.hypercube.uniform>`,
   :func:`ball.uniform() <samply.ball.uniform>`, :func:`directional.uniform() <samply.directional.uniform>`),
-  :func:`hypercube.grid() <samply.hypercube.grid>`, :func:`hypercube.lhs() <samply.hypercube.lhs>` and
-  :func:`hypercube.halton() <samply.hypercube.halton>` take milliseconds for thousands of points in
+  :func:`hypercube.grid() <samply.hypercube.grid>`, :func:`hypercube.lhs() <samply.hypercube.lhs>`,
+  :func:`hypercube.halton() <samply.hypercube.halton>` and
+  :func:`ball.sobol() <samply.ball.sobol>` take milliseconds for thousands of points in
   any dimension, and memory only for the points themselves.
-* **Seconds**: :func:`hypercube.cvt() <samply.hypercube.cvt>` and
+* **Seconds**: :func:`hypercube.cvt() <samply.hypercube.cvt>`,
+  :func:`ball.cvt() <samply.ball.cvt>` and
   :func:`directional.cvt() <samply.directional.cvt>` refine their points over many rounds of
   random queries, taking under a second for a thousand points in two
   dimensions and several seconds in ten. They take longer with more points,
   more dimensions or a smaller ``epsilon``, but little memory.
 * **Seconds, growing quickly in high dimensions**:
-  :func:`hypercube.poisson_disk() <samply.hypercube.poisson_disk>` starts from several times as many
+  :func:`hypercube.poisson_disk() <samply.hypercube.poisson_disk>`, like
+  :func:`ball.poisson_disk() <samply.ball.poisson_disk>`, starts from several times as many
   random points as it returns and removes the most crowded ones. In two or
   three dimensions only nearby points matter, so ten thousand points take a
   couple of seconds. In higher dimensions nearly every pair of points is

@@ -73,12 +73,12 @@ listed above. They include:
 * Grid - a regular grid of points (available for hypercube)
 * Normal - a fixed Gaussian test set centered in the hypercube (available for hypercube)
 * Multimodal - a mixture of Gaussian clusters as a test set (available for hypercube)
-* CVT - an approximate centroidal Voronoi tessellation of the points constrained to the given space (available for hypercube and directional, and for subspace's orthogonal_directional through its sampler argument)
+* CVT - an approximate centroidal Voronoi tessellation of the points constrained to the given space (available for hypercube, ball and directional, and for subspace's orthogonal_ball and orthogonal_directional through their sampler argument)
 * Latinized CVT - a CVT adjusted so every one-dimensional projection is evenly spread, as in LHS (available for hypercube)
 * LHS - a Latin hypercube sampling design of points constrained to the space (available for hypercube)
 * Halton - a deterministic, low-discrepancy sequence of points (available for hypercube)
-* Sobol - a scrambled Sobol' low-discrepancy sequence of points (available for hypercube)
-* Poisson disk - random points no two of which are close together, by weighted sample elimination (available for hypercube and directional, and for subspace's orthogonal_directional through its sampler argument)
+* Sobol - a scrambled Sobol' low-discrepancy sequence of points (available for hypercube and ball, and for subspace's orthogonal_ball through its sampler argument)
+* Poisson disk - random points no two of which are close together, by weighted sample elimination (available for hypercube, ball and directional, and for subspace's orthogonal_ball and orthogonal_directional through their sampler argument)
 
 The python CVT code is adapted from a C++ implementation provided by
 Carlos Correa. The Grassmannian sampler is adapted from code from Shusen

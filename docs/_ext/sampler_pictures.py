@@ -197,6 +197,36 @@ PICTURES = {
             + SHADING_NOTE.format(module="ball")
         ),
     },
+    "samply.ball.cvt": {
+        "call": lambda f: f(COUNT, 2),
+        "frame": _disk_design,
+        "caption": (
+            f"{COUNT} points in the unit disk, placed by a centroidal Voronoi "
+            "tessellation of the disk."
+            + " "
+            + SHADING_NOTE.format(module="ball")
+        ),
+    },
+    "samply.ball.poisson_disk": {
+        "call": lambda f: f(COUNT, 2),
+        "frame": _disk_design,
+        "caption": (
+            f"{COUNT} points in the unit disk from Poisson disk sample elimination: "
+            "random, but no two of them close together."
+            + " "
+            + SHADING_NOTE.format(module="ball")
+        ),
+    },
+    "samply.ball.sobol": {
+        "call": lambda f: f(COUNT, 2),
+        "frame": _disk_design,
+        "caption": (
+            f"The first {COUNT} points of a scrambled Sobol' sequence, mapped into "
+            "the unit disk by radius and angle."
+            + " "
+            + SHADING_NOTE.format(module="ball")
+        ),
+    },
     "samply.directional.uniform": {
         "call": lambda f: f(DIRECTIONS, 2),
         "frame": _circle_design,

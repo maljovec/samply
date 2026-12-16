@@ -15,6 +15,7 @@ import samply
 DIMENSIONS = [2, 3, 5, 10, 20]
 SEEDS = range(3)
 HYPERCUBE_COUNT = 256
+BALL_COUNT = 256
 DIRECTIONAL_COUNT = 100
 PROBES = 20000
 
@@ -26,6 +27,13 @@ HYPERCUBE = {
     "cvt": samply.hypercube.cvt,
     "latinized_cvt": samply.hypercube.latinized_cvt,
     "poisson_disk": samply.hypercube.poisson_disk,
+}
+
+BALL = {
+    "uniform": samply.ball.uniform,
+    "sobol": samply.ball.sobol,
+    "cvt": samply.ball.cvt,
+    "poisson_disk": samply.ball.poisson_disk,
 }
 
 DIRECTIONAL = {
@@ -51,6 +59,12 @@ def _largest_gap(points, probes):
 def _hypercube_measures(points, seed):
     probes = np.random.default_rng([1, seed]).uniform(size=(PROBES, points.shape[1]))
     return qmc.discrepancy(points), pdist(points).min(), _largest_gap(points, probes)
+
+
+def _ball_measures(points, seed):
+    np.random.seed(1000 + seed)
+    probes = samply.ball.uniform(PROBES, points.shape[1])
+    return pdist(points).min(), _largest_gap(points, probes)
 
 
 def _angle(chord):
@@ -124,6 +138,29 @@ def hypercube():
         _dimension_axis(ax)
         ax.set_title(title, fontsize="medium")
     axes[0].set_yscale("log")
+    axes[0].set_ylabel("relative to uniform random points")
+    _legend(fig, axes)
+
+
+def ball():
+    """Compare the ball designs with uniform random points."""
+    results = _average(BALL, BALL_COUNT, _ball_measures)
+    titles = [
+        "Closest pair\n(higher is fewer clumps)",
+        "Largest empty gap\n(lower is fewer holes)",
+    ]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
+    for k, (ax, title) in enumerate(zip(axes, titles, strict=True)):
+        ax.axhline(1, label="uniform", **REFERENCE)
+        _plot_designs(
+            ax,
+            BALL,
+            lambda name, k=k: [
+                results[name, d][k] / results["uniform", d][k] for d in DIMENSIONS
+            ],
+        )
+        _dimension_axis(ax)
+        ax.set_title(title, fontsize="medium")
     axes[0].set_ylabel("relative to uniform random points")
     _legend(fig, axes)
 

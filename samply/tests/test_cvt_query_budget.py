@@ -6,7 +6,7 @@ from sklearn import neighbors
 
 import samply
 
-SAMPLERS = [samply.hypercube.cvt, samply.directional.cvt]
+SAMPLERS = [samply.hypercube.cvt, samply.directional.cvt, samply.ball.cvt]
 
 
 def _closest_pair_over_mean(points):
@@ -44,6 +44,7 @@ def test_cvt_draws_queries_in_chunks_without_changing_samples(cvt, monkeypatch):
     whole = cvt(30, 3, max_iterations=20_000, update_size=5_000)
     monkeypatch.setattr(samply.hypercube, "_QUERY_CHUNK", 777)
     monkeypatch.setattr(samply.directional, "_QUERY_CHUNK", 777)
+    monkeypatch.setattr(samply.ball, "_QUERY_CHUNK", 777)
     np.random.seed(0)
     chunked = cvt(30, 3, max_iterations=20_000, update_size=5_000)
 
