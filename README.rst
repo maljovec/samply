@@ -18,18 +18,12 @@ samply
         :target: https://github.com/maljovec/samply/actions
         :alt: Test Suite Results
 
-.. image:: https://www.codefactor.io/repository/github/maljovec/samply/badge
-        :target: https://www.codefactor.io/repository/github/maljovec/samply
-        :alt: CodeFactor
 .. image:: https://coveralls.io/repos/github/maljovec/samply/badge.svg?branch=main
         :target: https://coveralls.io/github/maljovec/samply?branch=main
         :alt: Coveralls
 .. image:: https://readthedocs.org/projects/samply/badge/?version=latest
         :target: https://samply.readthedocs.io/en/latest/?badge=latest
         :alt: ReadTheDocs
-.. image:: https://pyup.io/repos/github/maljovec/samply/shield.svg
-        :target: https://pyup.io/repos/github/maljovec/samply/
-        :alt: Pyup
 
 .. image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json
         :target: https://github.com/astral-sh/ruff
