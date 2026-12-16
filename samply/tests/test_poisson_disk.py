@@ -1,6 +1,7 @@
 """Tests for samply.hypercube.poisson_disk (samply#3)."""
 
 import math
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -83,3 +84,28 @@ def test_max_poisson_disk_radius_fills_the_hypercube_with_hyperspheres(
     radius = _max_poisson_disk_radius(100, dimensionality)
     ball = math.pi ** (dimensionality / 2) / math.gamma(dimensionality / 2 + 1)
     np.testing.assert_allclose(100 * ball * radius**dimensionality, 1)
+
+
+@pytest.mark.parametrize(("count", "dimensionality"), [(300, 2), (300, 3), (200, 6)])
+def test_poisson_disk_is_the_same_without_storing_pairs(
+    count, dimensionality, monkeypatch
+):
+    np.random.seed(1)
+    stored = samply.hypercube.poisson_disk(count, dimensionality)
+    monkeypatch.setattr(samply.hypercube, "_MAX_STORED_PAIRS", 0)
+    np.random.seed(1)
+    recomputed = samply.hypercube.poisson_disk(count, dimensionality)
+
+    np.testing.assert_array_equal(recomputed, stored)
+
+
+def test_poisson_disk_memory_does_not_grow_with_pairs():
+    # In 10-D nearly every pair of the 5000 candidates are neighbors; storing
+    # them took over 1.5 GB
+    tracemalloc.start()
+    np.random.seed(0)
+    samply.hypercube.poisson_disk(1000, 10)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+
+    assert peak < 100e6

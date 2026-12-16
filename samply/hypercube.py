@@ -261,6 +261,12 @@ def halton(
     return qmc.Halton(dimensionality, scramble=True, rng=seed).random(count)
 
 
+# poisson_disk stores each pair of neighbors' weight only up to this many
+# pairs, and computes distances this many values at a time
+_MAX_STORED_PAIRS = 2_000_000
+_BLOCK = 2**20
+
+
 def _max_poisson_disk_radius(count: int, dimensionality: int) -> float:
     """The largest Poisson disk radius ``count`` points can have in the unit
     hypercube: Equations 2 and 3 of Yuksel (2015)."""
@@ -325,29 +331,61 @@ def poisson_disk(
     r_max = _max_poisson_disk_radius(count, dimensionality)
     r_min = r_max * (1 - (1 / oversampling) ** gamma) * beta
 
-    tree = KDTree(candidates, boxsize=1)
-    pairs = tree.query_pairs(2 * r_max, output_type="ndarray")
-    offsets = np.abs(candidates[pairs[:, 0]] - candidates[pairs[:, 1]])
-    distances = np.linalg.norm(np.minimum(offsets, 1 - offsets), axis=1)
-    distances = np.clip(distances, 2 * r_min, 2 * r_max)
-    weights = (1 - distances / (2 * r_max)) ** alpha
+    def weigh(offsets):
+        # Distances wrap around the faces of the hypercube, as the tree's do.
+        # Clipping at 2 r_max gives pairs farther apart than that no weight.
+        offsets = np.abs(offsets)
+        distances = np.linalg.norm(np.minimum(offsets, 1 - offsets), axis=-1)
+        distances = np.clip(distances, 2 * r_min, 2 * r_max)
+        return (1 - distances / (2 * r_max)) ** alpha
 
     size = len(candidates)
-    rows = np.concatenate((pairs[:, 0], pairs[:, 1]))
-    cols = np.concatenate((pairs[:, 1], pairs[:, 0]))
-    neighbors = sparse.csr_array(
-        (np.concatenate((weights, weights)), (rows, cols)), shape=(size, size)
-    )
-    totals = neighbors.sum(axis=1)
+    tree = KDTree(candidates, boxsize=1)
+    # count_neighbors counts each pair both ways, and each point with itself
+    pairs = (tree.count_neighbors(tree, 2 * r_max) - size) // 2
+    if pairs <= _MAX_STORED_PAIRS:
+        # Few enough neighbors, as in low dimensions, to store each pair's
+        # weight and update only a removed point's neighbors
+        rows, cols = tree.query_pairs(2 * r_max, output_type="ndarray").T
+        weights = np.empty(len(rows))
+        for start in range(0, len(rows), _BLOCK):
+            block = slice(start, start + _BLOCK)
+            weights[block] = weigh(candidates[rows[block]] - candidates[cols[block]])
+        neighbors = sparse.csr_array(
+            (
+                np.concatenate((weights, weights)),
+                (np.r_[rows, cols], np.r_[cols, rows]),
+            ),
+            shape=(size, size),
+        )
+        totals = neighbors.sum(axis=1)
+
+        def remove(j):
+            start, end = neighbors.indptr[j], neighbors.indptr[j + 1]
+            totals[neighbors.indices[start:end]] -= neighbors.data[start:end]
+
+    else:
+        # Most pairs are neighbors, as in higher dimensions, so storing them
+        # would take memory quadratic in the number of candidates; recompute
+        # a removed point's weights against every candidate instead
+        totals = np.empty(size)
+        rows_per_block = max(1, _BLOCK // (size * dimensionality))
+        for start in range(0, size, rows_per_block):
+            block = candidates[start : start + rows_per_block, None, :]
+            totals[start : start + rows_per_block] = weigh(block - candidates).sum(1)
+        # Each point counted itself, at the smallest distance, 2 r_min
+        totals -= weigh(np.zeros(dimensionality))
+
+        def remove(j):
+            totals[:] -= weigh(candidates - candidates[j])
 
     # Remove the most crowded point, and its weight from its neighbors'
     keep = np.ones(size, dtype=bool)
     for _ in range(size - count):
         j = int(np.argmax(totals))
         keep[j] = False
+        remove(j)
         totals[j] = -np.inf
-        start, end = neighbors.indptr[j], neighbors.indptr[j + 1]
-        totals[neighbors.indices[start:end]] -= neighbors.data[start:end]
     return candidates[keep]
 
 
