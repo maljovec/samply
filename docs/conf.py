@@ -27,6 +27,8 @@ master_doc = "index"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 autodoc_member_order = "bysource"
+# Show callable defaults, like a sampler, by name rather than by repr
+autodoc_preserve_defaults = True
 
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]
