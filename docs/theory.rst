@@ -104,7 +104,8 @@ ingredient, the middle of an edge is a 50/50 blend of two, and a recipe of
 Every valid recipe lies in the simplex, and every point of the simplex is a
 valid recipe. The same holds for anything that must add up to a whole:
 compositions of an alloy, weights of a portfolio, or the probabilities of a
-set of outcomes. A cube cannot stand in for it, since most points of a cube
+set of outcomes. These weights are also a point's *barycentric coordinates*
+with respect to the simplex's corners. A cube cannot stand in for it, since most points of a cube
 do not add up to 1.
 
 A sample of a subspace is returned as an orthonormal basis, but which basis is
