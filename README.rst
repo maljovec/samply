@@ -78,7 +78,7 @@ listed above. They include:
 * LHS - a Latin hypercube sampling design of points constrained to the space (available for hypercube)
 * Halton - a deterministic, low-discrepancy sequence of points (available for hypercube)
 * Sobol - a scrambled Sobol' low-discrepancy sequence of points (available for hypercube)
-* Poisson disk - random points no two of which are close together, by weighted sample elimination (available for hypercube)
+* Poisson disk - random points no two of which are close together, by weighted sample elimination (available for hypercube and directional)
 
 The python CVT code is adapted from a C++ implementation provided by
 Carlos Correa. The Grassmannian sampler is adapted from code from Shusen

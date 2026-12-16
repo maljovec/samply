@@ -4,10 +4,10 @@ from collections.abc import Sequence
 
 import numpy as np
 import numpy.typing as npt
-from scipy import sparse
-from scipy.spatial import KDTree
 from scipy.stats import qmc
 from sklearn import neighbors
+
+from samply import _poisson_disk
 
 logger = logging.getLogger(__name__)
 
@@ -345,27 +345,6 @@ def sobol(
     return qmc.Sobol(dimensionality, scramble=True, rng=seed).random(count)
 
 
-# poisson_disk stores each pair of neighbors' weight only up to this many
-# pairs, and computes distances this many values at a time
-_MAX_STORED_PAIRS = 2_000_000
-_BLOCK = 2**20
-
-
-def _max_poisson_disk_radius(count: int, dimensionality: int) -> float:
-    """The largest Poisson disk radius ``count`` points can have in the unit
-    hypercube: Equations 2 and 3 of Yuksel (2015)."""
-    if dimensionality == 2:
-        return np.sqrt(1 / (2 * np.sqrt(3) * count))
-    if dimensionality == 3:
-        return (1 / (4 * np.sqrt(2) * count)) ** (1 / 3)
-    # Elsewhere, assume hyperspheres could fill the hypercube without overlap,
-    # where a hypersphere of radius r has volume C_d r^d.
-    c = 2.0 if dimensionality % 2 else np.pi
-    for d in range(4 - dimensionality % 2, dimensionality + 1, 2):
-        c *= 2 * np.pi / d
-    return (1 / (c * count)) ** (1 / dimensionality)
-
-
 def poisson_disk(
     count: int = 1, dimensionality: int = 2, oversampling: int = 5
 ) -> npt.NDArray[np.float64]:
@@ -406,71 +385,7 @@ def poisson_disk(
     candidates = uniform(oversampling * count, dimensionality)
     if count == 0 or oversampling <= 1:
         return candidates
-
-    # Equations 1, 4 and 5 of the paper, with its defaults. Weight limiting
-    # (beta) relies on r_max, which is only exact in 2-D and 3-D; elsewhere it
-    # is overestimated, and limiting lets close pairs survive.
-    alpha, gamma = 8, 1.5
-    beta = 0.65 if dimensionality in (2, 3) else 0.0
-    r_max = _max_poisson_disk_radius(count, dimensionality)
-    r_min = r_max * (1 - (1 / oversampling) ** gamma) * beta
-
-    def weigh(offsets):
-        # Distances wrap around the faces of the hypercube, as the tree's do.
-        # Clipping at 2 r_max gives pairs farther apart than that no weight.
-        offsets = np.abs(offsets)
-        distances = np.linalg.norm(np.minimum(offsets, 1 - offsets), axis=-1)
-        distances = np.clip(distances, 2 * r_min, 2 * r_max)
-        return (1 - distances / (2 * r_max)) ** alpha
-
-    size = len(candidates)
-    tree = KDTree(candidates, boxsize=1)
-    # count_neighbors counts each pair both ways, and each point with itself
-    pairs = (tree.count_neighbors(tree, 2 * r_max) - size) // 2
-    if pairs <= _MAX_STORED_PAIRS:
-        # Few enough neighbors, as in low dimensions, to store each pair's
-        # weight and update only a removed point's neighbors
-        rows, cols = tree.query_pairs(2 * r_max, output_type="ndarray").T
-        weights = np.empty(len(rows))
-        for start in range(0, len(rows), _BLOCK):
-            block = slice(start, start + _BLOCK)
-            weights[block] = weigh(candidates[rows[block]] - candidates[cols[block]])
-        neighbors = sparse.csr_array(
-            (
-                np.concatenate((weights, weights)),
-                (np.r_[rows, cols], np.r_[cols, rows]),
-            ),
-            shape=(size, size),
-        )
-        totals = neighbors.sum(axis=1)
-
-        def remove(j):
-            start, end = neighbors.indptr[j], neighbors.indptr[j + 1]
-            totals[neighbors.indices[start:end]] -= neighbors.data[start:end]
-
-    else:
-        # Most pairs are neighbors, as in higher dimensions, so storing them
-        # would take memory quadratic in the number of candidates; recompute
-        # a removed point's weights against every candidate instead
-        totals = np.empty(size)
-        rows_per_block = max(1, _BLOCK // (size * dimensionality))
-        for start in range(0, size, rows_per_block):
-            block = candidates[start : start + rows_per_block, None, :]
-            totals[start : start + rows_per_block] = weigh(block - candidates).sum(1)
-        # Each point counted itself, at the smallest distance, 2 r_min
-        totals -= weigh(np.zeros(dimensionality))
-
-        def remove(j):
-            totals[:] -= weigh(candidates - candidates[j])
-
-    # Remove the most crowded point, and its weight from its neighbors'
-    keep = np.ones(size, dtype=bool)
-    for _ in range(size - count):
-        j = int(np.argmax(totals))
-        keep[j] = False
-        remove(j)
-        totals[j] = -np.inf
-    return candidates[keep]
+    return _poisson_disk.eliminate(candidates, count, dimensionality, 1, wrap=True)
 
 
 # def distinct_mixture(count, dimensionality):
