@@ -16,9 +16,8 @@ Typical uses are:
   model, when each run is expensive;
 * sets of directions to search or look along, or subspaces to project data
   onto;
-* seeding a point sample of a continuous domain to impose structure such as a
-  neighborhood graph from ``nglpy`` for approximating a manifold with a
-  1-skeleton.
+* discretizing a continuous domain into points that structure, such as a
+  graph or a triangulation, can then be built on.
 
 Three independent choices
 -------------------------
@@ -27,7 +26,7 @@ Every set of points samply makes comes from three choices, which can be made
 independently of each other.
 
 **Domain**
-   Where the points may lie: within a hypercube, within a unit ball, the
+   Where the points may lie: within a hypercube, a unit ball or a simplex, the
    directions in some number of dimensions (the surface of that unit ball),
    the subspaces of a higher-dimensional space, or, in limited capacity,
    constrained to a predefined shape within one of these domains.
