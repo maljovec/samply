@@ -29,10 +29,6 @@ def uniform(count: int = 1, dimensionality: int = 2) -> npt.NDArray[np.float64]:
     npt.NDArray[np.float64]
         A ``(count, dimensionality)`` array of points with norms at most 1.
     """
-    samples = np.zeros((count, dimensionality))
-    for i in range(count):
-        X = np.random.normal(0, 1, dimensionality + 2)
-        X /= np.linalg.norm(X)
-        samples[i, :] = X[0:dimensionality]
-
-    return samples
+    samples = np.random.normal(size=(count, dimensionality + 2))
+    samples /= np.linalg.norm(samples, axis=1, keepdims=True)
+    return samples[:, :dimensionality]
