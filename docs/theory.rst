@@ -94,6 +94,19 @@ down, such as all the points orthogonal to a vector. It is infinite, so it
 cannot be sampled uniformly on its own, but the ball or the directions within
 it can.
 
+A simplex is the simplest solid shape in each dimension: a line segment, a
+triangle, a tetrahedron, and so on, with one more corner than its dimension.
+The standard simplex has its corners on the axes, at :math:`(1, 0, 0)`,
+:math:`(0, 1, 0)` and :math:`(0, 0, 1)` in three dimensions, which makes it
+the space of *mixtures*. Blending three ingredients, each corner is a pure
+ingredient, the middle of an edge is a 50/50 blend of two, and a recipe of
+50%, 30% and 20% is the point :math:`(0.5, 0.3, 0.2)` inside the triangle.
+Every valid recipe lies in the simplex, and every point of the simplex is a
+valid recipe. The same holds for anything that must add up to a whole:
+compositions of an alloy, weights of a portfolio, or the probabilities of a
+set of outcomes. A cube cannot stand in for it, since most points of a cube
+do not add up to 1.
+
 A sample of a subspace is returned as an orthonormal basis, but which basis is
 arbitrary: rotating it within the subspace gives the same sample. Likewise, a
 line through the origin meets the hypersphere at two opposite points, which
