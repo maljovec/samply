@@ -10,6 +10,7 @@ Space-filling Design Library
    usage.rst
    choosing.rst
    theory.rst
+   validation.rst
    api.rst
    license.rst
 
