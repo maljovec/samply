@@ -433,6 +433,47 @@ PICTURES = {
             "on the diagonal of the unit square."
         ),
     },
+    "samply.datasets.normal": {
+        "call": lambda f: f(300, 2, rng=SEED),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
+        "caption": (
+            "300 points from a normal distribution centered in the unit square, "
+            "clipped to its edges."
+        ),
+    },
+    "samply.datasets.multimodal": {
+        "call": lambda f: f(600, 2, rng=SEED),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
+        "caption": (
+            "600 points from the default mixture of three normal distributions "
+            "on the diagonal of the unit square."
+        ),
+    },
+    "samply.datasets.shell": {
+        "call": lambda f: f(600, 2, rng=SEED),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
+        "caption": "600 points in a 2-D shell (an annulus) inside the unit square.",
+    },
+    "samply.datasets.concentric_shells": {
+        "call": lambda f: f(600, 2, rng=SEED),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
+        "caption": "600 points in two concentric 2-D shells, the default.",
+    },
+    "samply.datasets.cross": {
+        "call": lambda f: f(600, 2, rng=SEED),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
+        "caption": "600 points along the two crossing diagonals of the unit square.",
+    },
+    "samply.datasets.curve": {
+        "call": lambda f: f(600, 2, rng=SEED),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
+        "caption": "600 points scattered about a sine-shaped curve in the unit square.",
+    },
+    "samply.datasets.stripes": {
+        "call": lambda f: f(600, 2, rng=SEED),
+        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
+        "caption": "600 points in three parallel diagonal stripes in the unit square.",
+    },
     "samply.shape.shell": {
         "call": lambda f: f(600, 2),
         "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
@@ -529,17 +570,17 @@ def _ball_radii(fig):
     )
 
 
-def _shell_radii(fig):
+def _shell_radii(fig, shell=samply.shape.shell):
     _radial_histograms(
         fig.add_subplot(),
-        lambda n, d: samply.shape.shell(n, d) - 0.5,
+        lambda n, d: shell(n, d) - 0.5,
         lambda r, d: _shell_density(r, d, 0.5, 1.0),
         (2, 5, 20),
         radius=0.5,
     )
 
 
-def _concentric_shell_radii(fig):
+def _concentric_shell_radii(fig, concentric_shells=samply.shape.concentric_shells):
     # The defaults: two shells, each 1 / 2.8 of the radius wide, with a gap
     # 0.4 times that width at the center and between the shells.
     width = 1 / 2.8
@@ -547,7 +588,7 @@ def _concentric_shell_radii(fig):
     shells = [(gap, gap + width), (2 * gap + width, 1.0)]
     _radial_histograms(
         fig.add_subplot(),
-        lambda n, d: samply.shape.concentric_shells(n, d) - 0.5,
+        lambda n, d: concentric_shells(n, d) - 0.5,
         # Each point picks either shell with equal probability.
         lambda r, d: sum(_shell_density(r, d, *s) for s in shells) / len(shells),
         (2, 5, 20),
@@ -669,6 +710,27 @@ SUPPORTING = {
             "Uniform in volume means a density proportional to the (d - 1)th power "
             "of the distance, so in higher dimensions nearly every point lies close "
             "to the surface." + HISTOGRAM_NOTE
+        ),
+    },
+    "samply.datasets.shell": {
+        "draw": lambda fig: _shell_radii(
+            fig, lambda n, d: samply.datasets.shell(n, d, rng=SEED)
+        ),
+        "caption": (
+            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
+            "Uniform in volume, the points crowd toward the outer radius as the "
+            "dimension grows." + HISTOGRAM_NOTE
+        ),
+    },
+    "samply.datasets.concentric_shells": {
+        "draw": lambda fig: _concentric_shell_radii(
+            fig, lambda n, d: samply.datasets.concentric_shells(n, d, rng=SEED)
+        ),
+        "caption": (
+            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
+            "Each shell gets half of the points, so the thinner inner shell is "
+            "denser, and within each shell the points crowd toward its outer "
+            "radius as the dimension grows." + HISTOGRAM_NOTE
         ),
     },
     "samply.shape.shell": {
