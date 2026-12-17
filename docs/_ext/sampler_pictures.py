@@ -27,7 +27,7 @@ SEED = 0
 
 # Public functions in the sampler modules that are helpers rather than
 # samplers, so there is nothing to picture.
-NOT_SAMPLERS = {"samply.subspace.orthogonalize", "samply.nullspace"}
+NOT_SAMPLERS: set[str] = set()
 
 # The normal vector for the subspace samplers, drawn in three dimensions.
 NORMAL = np.array([1.0, 1.0, 1.0]) / np.sqrt(3)
@@ -39,17 +39,13 @@ COUNT = 64
 DIRECTIONS = 40
 
 # Each design picture shades its domain by the distance from every spot to the
-# nearest sample, so holes stand out. The pictures in a module share one scale,
+# nearest sample, so holes stand out. The pictures of a domain share one scale,
 # so their shading compares directly; farther spots get the darkest shade.
 SHADING_CMAP = "Oranges"
 SHADING_RESOLUTION = 400
 SQUARE_SCALE = 0.2
 DISK_SCALE = 0.3
 CIRCLE_SCALE = 20  # degrees
-SHADING_NOTE = (
-    "The shading is the distance to the nearest point, on one scale for every "
-    "{module} picture: dark patches are holes."
-)
 
 
 def _square(ax):
@@ -151,10 +147,6 @@ def _circle_design(ax, directions, size=16):
     _scatter(ax, directions, size)
 
 
-def _lines_through_origin(ax, subspaces):
-    for basis in subspaces:
-        direction = basis[:, 0]
-        ax.plot(*np.outer([-1, 1], direction).T, color="C0", lw=1)
 
 
 def _with_normal(ax, points):
@@ -467,159 +459,6 @@ PICTURES = {
             "orthogonal to the red vector v, all in the plane it is normal to."
         ),
     },
-    "samply.ball.uniform": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _disk_design,
-        "caption": (
-            f"{COUNT} points spread evenly over the unit disk. "
-            + SHADING_NOTE.format(module="ball")
-        ),
-    },
-    "samply.ball.cvt": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _disk_design,
-        "caption": (
-            f"{COUNT} points in the unit disk, placed by a centroidal Voronoi "
-            "tessellation of the disk."
-            + " "
-            + SHADING_NOTE.format(module="ball")
-        ),
-    },
-    "samply.ball.poisson_disk": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _disk_design,
-        "caption": (
-            f"{COUNT} points in the unit disk from Poisson disk sample elimination: "
-            "random, but no two of them close together."
-            + " "
-            + SHADING_NOTE.format(module="ball")
-        ),
-    },
-    "samply.ball.sobol": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _disk_design,
-        "caption": (
-            f"The first {COUNT} points of a scrambled Sobol' sequence, mapped into "
-            "the unit disk by radius and angle."
-            + " "
-            + SHADING_NOTE.format(module="ball")
-        ),
-    },
-    "samply.directional.uniform": {
-        "call": lambda f: f(DIRECTIONS, 2),
-        "frame": _circle_design,
-        "caption": (
-            f"{DIRECTIONS} random directions in 2-D, as points on the unit circle. "
-            "The ring's shading is the angle to the nearest direction, on one "
-            "scale for every directional picture: dark arcs are gaps."
-        ),
-    },
-    "samply.directional.cvt": {
-        "call": lambda f: f(DIRECTIONS, 2),
-        "frame": _circle_design,
-        "caption": (
-            f"{DIRECTIONS} directions in 2-D on the unit circle, placed by a "
-            "centroidal Voronoi tessellation of the circle. The ring's shading is "
-            "the angle to the nearest direction, on one scale for every "
-            "directional picture: dark arcs are gaps."
-        ),
-    },
-    "samply.directional.poisson_disk": {
-        "call": lambda f: f(DIRECTIONS, 2),
-        "frame": _circle_design,
-        "caption": (
-            f"{DIRECTIONS} directions in 2-D on the unit circle from Poisson disk "
-            "sample elimination: random, but no two of them close together. The "
-            "ring's shading is the angle to the nearest direction, on one scale "
-            "for every directional picture: dark arcs are gaps."
-        ),
-    },
-    "samply.hypercube.uniform": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _square_design,
-        "caption": (
-            f"{COUNT} uniform random points in the unit square. "
-            + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.grid": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _square_design,
-        "caption": (
-            f"{COUNT} points on a regular 8 by 8 grid over the unit square. "
-            + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.normal": {
-        "call": lambda f: f(300, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
-        "caption": (
-            "300 points from a normal distribution centered in the unit square, "
-            "clipped to its edges."
-        ),
-    },
-    "samply.hypercube.cvt": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _square_design,
-        "caption": (
-            f"{COUNT} points in the unit square, placed by a centroidal Voronoi "
-            "tessellation. " + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.latinized_cvt": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": lambda ax, x: (_square_design(ax, x), _lhs_strata(ax, x)),
-        "caption": (
-            f"A {COUNT}-point Latinized centroidal Voronoi tessellation in the "
-            "unit square: spread apart like a CVT, with each of the "
-            f"{COUNT} rows and columns (ticked along the edges) holding exactly "
-            "one point. " + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.lhs": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": lambda ax, x: (_square_design(ax, x), _lhs_strata(ax, x)),
-        "caption": (
-            f"A {COUNT}-point Latin hypercube in the unit square: each of the "
-            f"{COUNT} rows and columns (ticked along the edges) holds exactly one "
-            "point. " + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.halton": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _square_design,
-        "caption": (
-            f"The first {COUNT} points of a generalized Halton sequence in the "
-            "unit square, a low-discrepancy cover with no clumps or gaps. "
-            + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.sobol": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _square_design,
-        "caption": (
-            f"The first {COUNT} points of a scrambled Sobol' sequence in the unit "
-            "square, a low-discrepancy cover with no clumps or gaps. "
-            + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.poisson_disk": {
-        "call": lambda f: f(COUNT, 2),
-        "frame": _square_design,
-        "caption": (
-            f"{COUNT} points in the unit square from Poisson disk sample "
-            "elimination: random, but no two of them close together. "
-            + SHADING_NOTE.format(module="hypercube")
-        ),
-    },
-    "samply.hypercube.multimodal": {
-        "call": lambda f: f(600, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
-        "caption": (
-            "600 points from the default mixture of three normal distributions "
-            "on the diagonal of the unit square."
-        ),
-    },
     "samply.datasets.normal": {
         "call": lambda f: f(300, 2, rng=SEED),
         "frame": lambda ax, x: (_square(ax), _scatter(ax, x)),
@@ -661,57 +500,6 @@ PICTURES = {
         "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
         "caption": "600 points in three parallel diagonal stripes in the unit square.",
     },
-    "samply.shape.shell": {
-        "call": lambda f: f(600, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
-        "caption": "600 points in a 2-D shell (an annulus) inside the unit square.",
-    },
-    "samply.shape.concentric_shells": {
-        "call": lambda f: f(600, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
-        "caption": "600 points in two concentric 2-D shells, the default.",
-    },
-    "samply.shape.cross": {
-        "call": lambda f: f(600, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
-        "caption": "600 points along the two crossing diagonals of the unit square.",
-    },
-    "samply.shape.curve": {
-        "call": lambda f: f(600, 2),
-        "frame": lambda ax, x: (_scatter(ax, x, 6),),
-        "caption": "600 points scattered about a sine-shaped curve in 2-D.",
-    },
-    "samply.shape.stripes": {
-        "call": lambda f: f(600, 2),
-        "frame": lambda ax, x: (_square(ax), _scatter(ax, x, 6)),
-        "caption": "600 points in three parallel diagonal stripes in 2-D.",
-    },
-    "samply.subspace.grassmannian": {
-        "call": lambda f: f(24, 2, 1),
-        "frame": lambda ax, x: (_circle(ax), _lines_through_origin(ax, x)),
-        "caption": (
-            "24 random 1-D subspaces of 2-D space, each drawn as a line "
-            "through the origin."
-        ),
-    },
-    "samply.subspace.orthogonal_ball": {
-        "call": lambda f: f(NORMAL, 400),
-        "frame": _with_normal,
-        "three_d": True,
-        "caption": (
-            "400 points from the unit ball of the plane orthogonal to the red "
-            "vector in 3-D: a flat disk."
-        ),
-    },
-    "samply.subspace.orthogonal_directional": {
-        "call": lambda f: f(NORMAL, 100),
-        "frame": _with_normal,
-        "three_d": True,
-        "caption": (
-            "100 directions orthogonal to the red vector in 3-D: a circle in the "
-            "plane the vector is normal to."
-        ),
-    },
 }
 
 
@@ -750,14 +538,14 @@ def _shell_density(r, d, low, high):
 def _ball_radii(fig):
     _radial_histograms(
         fig.add_subplot(),
-        lambda n, d: samply.ball.uniform(n, d),
+        lambda n, d: samply.uniform(n, samply.Ball(d), rng=SEED),
         lambda r, d: d * r ** (d - 1),
         (2, 5, 20),
         radius=1.0,
     )
 
 
-def _shell_radii(fig, shell=samply.shape.shell):
+def _shell_radii(fig, shell):
     _radial_histograms(
         fig.add_subplot(),
         lambda n, d: shell(n, d) - 0.5,
@@ -767,7 +555,7 @@ def _shell_radii(fig, shell=samply.shape.shell):
     )
 
 
-def _concentric_shell_radii(fig, concentric_shells=samply.shape.concentric_shells):
+def _concentric_shell_radii(fig, concentric_shells):
     # The defaults: two shells, each 1 / 2.8 of the radius wide, with a gap
     # 0.4 times that width at the center and between the shells.
     width = 1 / 2.8
@@ -788,7 +576,7 @@ def _pairwise_angles(fig):
     ax = fig.add_subplot()
     theta = np.linspace(0, np.pi, 400)
     for i, d in enumerate((2, 3, 10, 50)):
-        x = samply.directional.uniform(300, d)
+        x = samply.uniform(300, samply.Sphere(d), rng=SEED)
         cosines = (x @ x.T)[np.triu_indices(len(x), 1)]
         angles = np.degrees(np.arccos(np.clip(cosines, -1, 1)))
         ax.hist(
@@ -821,7 +609,7 @@ LHS_COUNT = 10
 LHS_DIMENSIONS = 6
 
 
-def _lhs_projections(fig, lhs=samply.hypercube.lhs):
+def _lhs_projections(fig, lhs):
     """Show each coordinate of a higher-dimensional Latin hypercube."""
     ax = fig.add_subplot()
     x = lhs(LHS_COUNT, LHS_DIMENSIONS)
@@ -839,12 +627,12 @@ def _lhs_projections(fig, lhs=samply.hypercube.lhs):
 HALTON_DIMENSIONS = 20
 
 
-def _halton_projections(fig, halton=samply.hypercube.halton, name="hypercube.halton"):
+def _halton_projections(fig, halton):
     """Compare the last two coordinates of plain and generalized Halton points."""
     plain = qmc.Halton(HALTON_DIMENSIONS, scramble=False).random(300)
     generalized = halton(300, HALTON_DIMENSIONS)
     for i, (title, x) in enumerate(
-        (("plain Halton", plain), (f"samply.{name}", generalized))
+        (("plain Halton", plain), ("samply.halton", generalized))
     ):
         ax = fig.add_subplot(1, 2, i + 1)
         _square(ax)
@@ -864,6 +652,26 @@ HISTOGRAM_NOTE = (
 # Each supporting plot: a function that draws it on the figure, the figure size
 # if not the default, and its caption.
 SUPPORTING = {
+    "samply.uniform": [
+        {
+            "draw": _ball_radii,
+            "caption": (
+                "Distances from the center of 4000 points of Ball(2), Ball(5) and "
+                "Ball(20). Uniform in volume means a density proportional to the "
+                "(d - 1)th power of the distance, so in higher dimensions nearly "
+                "every point lies close to the surface." + HISTOGRAM_NOTE
+            ),
+        },
+        {
+            "draw": _pairwise_angles,
+            "caption": (
+                "Angles between every pair of 300 random directions of Sphere(2), "
+                "Sphere(3), Sphere(10) and Sphere(50). In 2-D every angle is "
+                "equally likely; in higher dimensions random directions are almost "
+                "always nearly orthogonal." + HISTOGRAM_NOTE
+            ),
+        },
+    ],
     "samply.Grassmannian": [
         {
         "draw": lambda fig: _planes_with_bases(
@@ -917,7 +725,7 @@ SUPPORTING = {
     },
     "samply.halton": {
         "draw": lambda fig: _halton_projections(
-            fig, lambda n, d: samply.halton(n, samply.Box(d), rng=SEED), "halton"
+            fig, lambda n, d: samply.halton(n, samply.Box(d), rng=SEED)
         ),
         "figsize": (8, 4),
         "caption": (
@@ -927,15 +735,6 @@ SUPPORTING = {
             "generalized sequence's digit permutations break up those lines. A "
             "good projection fills the square evenly, with no lines, stripes or "
             "empty bands."
-        ),
-    },
-    "samply.ball.uniform": {
-        "draw": _ball_radii,
-        "caption": (
-            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
-            "Uniform in volume means a density proportional to the (d - 1)th power "
-            "of the distance, so in higher dimensions nearly every point lies close "
-            "to the surface." + HISTOGRAM_NOTE
         ),
     },
     "samply.datasets.shell": {
@@ -957,54 +756,6 @@ SUPPORTING = {
             "Each shell gets half of the points, so the thinner inner shell is "
             "denser, and within each shell the points crowd toward its outer "
             "radius as the dimension grows." + HISTOGRAM_NOTE
-        ),
-    },
-    "samply.shape.shell": {
-        "draw": _shell_radii,
-        "caption": (
-            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
-            "Uniform in volume, the points crowd toward the outer radius as the "
-            "dimension grows." + HISTOGRAM_NOTE
-        ),
-    },
-    "samply.shape.concentric_shells": {
-        "draw": _concentric_shell_radii,
-        "caption": (
-            "Distances from the center of 4000 points in 2, 5 and 20 dimensions. "
-            "Each shell gets half of the points, so the thinner inner shell is "
-            "denser, and within each shell the points crowd toward its outer "
-            "radius as the dimension grows." + HISTOGRAM_NOTE
-        ),
-    },
-    "samply.directional.uniform": {
-        "draw": _pairwise_angles,
-        "caption": (
-            "Angles between every pair of 300 random directions in 2, 3, 10 and "
-            "50 dimensions. In 2-D every angle is equally likely; in higher "
-            "dimensions random directions are almost always nearly orthogonal."
-            + HISTOGRAM_NOTE
-        ),
-    },
-    "samply.hypercube.lhs": {
-        "draw": _lhs_projections,
-        "caption": (
-            f"Every coordinate of a {LHS_COUNT}-point Latin hypercube in "
-            f"{LHS_DIMENSIONS}-D: in each dimension, each of the {LHS_COUNT} "
-            "strata holds exactly one point. Each row is one dimension and the "
-            "gray lines bound the strata: a correct Latin hypercube has exactly "
-            "one point between each pair of neighboring lines in every row."
-        ),
-    },
-    "samply.hypercube.halton": {
-        "draw": _halton_projections,
-        "figsize": (8, 4),
-        "caption": (
-            f"The last two coordinates of the first 300 points in "
-            f"{HALTON_DIMENSIONS}-D. The plain Halton sequence uses large, "
-            "nearby prime bases there and falls on a few parallel lines; the "
-            "generalized sequence's digit permutations break up those lines. A "
-            "good projection fills the square evenly, with no lines, stripes or "
-            "empty bands."
         ),
     },
 }

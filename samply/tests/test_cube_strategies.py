@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 from scipy.stats import qmc
@@ -153,3 +155,60 @@ def test_grid_rejects_bad_per_axis(per_axis, error):
 def test_grid_reserves_density():
     with pytest.raises(NotImplementedError):
         samply.grid(Box(2), density=lambda x: 1.0)  # ty: ignore[invalid-argument-type]
+
+
+# The sequences' own guarantees
+
+
+@pytest.mark.parametrize("strategy", [samply.halton, samply.sobol])
+@pytest.mark.parametrize("domain", [Box(3), Ball(3), Sphere(3)], ids=repr)
+def test_sequence_prefixes_are_prefixes(strategy, domain):
+    np.testing.assert_array_equal(
+        strategy(16, domain, rng=0), strategy(128, domain, rng=0)[:16]
+    )
+
+
+def test_sobol_puts_one_point_in_each_interval_at_powers_of_2():
+    for axis in samply.sobol(64, Box(5), rng=0).T:
+        np.testing.assert_array_equal(np.sort(np.floor(axis * 64)), range(64))
+
+
+def test_sobol_warns_away_from_powers_of_2():
+    with pytest.warns(UserWarning, match="power of 2"):
+        samply.sobol(100, Box(2))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        samply.sobol(128, Box(2))
+
+
+@pytest.mark.parametrize("dimension", [2, 5, 10])
+def test_sobol_is_more_even_than_halton(dimension):
+    def mean_discrepancy(strategy):
+        return np.mean(
+            [qmc.discrepancy(strategy(256, Box(dimension), rng=s)) for s in range(5)]
+        )
+
+    assert mean_discrepancy(samply.sobol) < mean_discrepancy(samply.halton)
+
+
+def test_halton_is_low_discrepancy():
+    random = samply.uniform(256, Box(2), rng=0)
+    halton = samply.halton(256, Box(2), rng=0)
+    assert qmc.discrepancy(halton) < qmc.discrepancy(random) / 5
+
+
+def test_halton_breaks_up_lines_in_high_dimensions():
+    # The plain sequence's last two coordinates in 20-D use the nearby primes
+    # 67 and 71, so its first points fall on a few parallel lines and cover
+    # their square far worse than the permuted digits do
+    plain = qmc.Halton(20, scramble=False).random(300)[:, -2:]
+    generalized = samply.halton(300, Box(20), rng=0)[:, -2:]
+    assert qmc.discrepancy(generalized) < qmc.discrepancy(plain) / 5
+
+
+def test_latinized_cvt_keeps_the_cvts_order():
+    # Latinizing moves each point only within its coordinates' rank order
+    points = samply.cvt(50, Box(3), rng=0)
+    latinized = samply.latinized_cvt(50, Box(3), rng=0)
+    for before, after in zip(points.T, latinized.T, strict=True):
+        np.testing.assert_array_equal(np.argsort(before), np.argsort(after))

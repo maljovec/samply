@@ -2,15 +2,12 @@
 API Documentation
 ================================================================================
 
-samply 1.0 (in progress)
-========================
-
-The API described in :doc:`theory`: one function per strategy, and one small
-object per domain. It is being built alongside the modules below, which it
-will replace.
+samply has one function per strategy and one small object per domain, as
+:doc:`theory` describes: call a strategy with a number of points and a domain,
+such as ``samply.sobol(256, samply.Box(5))``.
 
 Strategies
-~~~~~~~~~~
+==========
 
 .. autofunction:: samply.uniform
 
@@ -29,7 +26,7 @@ Strategies
 .. autofunction:: samply.grid
 
 Domains
-~~~~~~~
+=======
 
 .. autoclass:: samply.Box
     :members:
@@ -49,65 +46,11 @@ Domains
 .. autoclass:: samply.Domain
     :members:
 
-Space-filling designs
-=====================
-
-Ball
-~~~~
-
-.. automodule:: samply.ball
-    :members:
-    :undoc-members:
-
-Directional
-~~~~~~~~~~~
-
-.. automodule:: samply.directional
-    :members:
-    :undoc-members:
-
-Hypercube
-~~~~~~~~~
-
-.. automodule:: samply.hypercube
-    :members:
-    :undoc-members:
-    :exclude-members: normal, multimodal
-
-Subspace
-~~~~~~~~
-
-.. automodule:: samply.subspace
-    :members:
-    :undoc-members:
-
-Nullspace
-~~~~~~~~~
-
-.. autofunction:: samply.nullspace
-
 Synthetic test data
 ===================
 
 Fixed shapes and clusters built as test sets for topology and clustering
 experiments. They are not designs for covering a space.
 
-Datasets
-~~~~~~~~
-
 .. automodule:: samply.datasets
     :members:
-
-Shape
-~~~~~
-
-.. automodule:: samply.shape
-    :members:
-    :undoc-members:
-
-Hypercube
-~~~~~~~~~
-
-.. autofunction:: samply.hypercube.normal
-
-.. autofunction:: samply.hypercube.multimodal

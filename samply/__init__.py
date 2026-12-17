@@ -1,17 +1,7 @@
 import importlib.metadata
 
-from . import (
-    ball,
-    datasets,
-    directional,
-    domains,
-    hypercube,
-    shape,
-    strategies,
-    subspace,
-)
+from . import datasets, domains, strategies
 from .domains import Ball, Box, Domain, Grassmannian, Sphere, Transformed
-from .nullspace import nullspace
 from .strategies import (
     cvt,
     grid,
@@ -31,22 +21,16 @@ __all__ = [
     "Sphere",
     "Transformed",
     "cvt",
+    "datasets",
+    "domains",
     "grid",
     "halton",
     "latinized_cvt",
     "lhs",
     "poisson_disk",
     "sobol",
-    "uniform",
-    "ball",
-    "datasets",
-    "directional",
-    "domains",
-    "hypercube",
-    "shape",
     "strategies",
-    "subspace",
-    "nullspace",
+    "uniform",
 ]
 
 try:
