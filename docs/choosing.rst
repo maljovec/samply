@@ -1,123 +1,161 @@
 Choosing a sampler
 ==================
 
-samply's samplers fall into two groups. The space-filling designs in
-:mod:`samply.hypercube`, :mod:`samply.ball`, :mod:`samply.directional` and
-:mod:`samply.subspace` place points to cover a space, for experiments,
-integration or search. The synthetic test data in :mod:`samply.shape`, plus
-:func:`hypercube.normal() <samply.hypercube.normal>` and
-:func:`hypercube.multimodal() <samply.hypercube.multimodal>`, are fixed shapes
-and clusters built as test sets for topology and clustering experiments; they
-are not designs for covering a space.
+Every point set samply makes is two choices (see :doc:`theory`): a **domain**,
+where the points may lie, and a **strategy**, how they are placed. Pick the
+domain for what a point means, then the strategy for what you need from the
+points.
 
-The figures below compare the designs as the dimension grows, averaged over a
-few seeds. For the ideas behind the samplers, and how they fit together, see
-:doc:`theory`.
+Choosing a domain
+-----------------
 
-Points in the hypercube
------------------------
+* A point is a setting of several bounded inputs, such as the parameters of a
+  simulation: :class:`~samply.Box`, the unit hypercube. A box of any size is
+  ``Box(d).transform(matrix, offset)``; ``Box(d, periodic=True)`` wraps around,
+  for angles and phases.
+* A point lies within a distance of a center, such as a perturbation or a step:
+  :class:`~samply.Ball`; an ellipsoid is ``Ball(d).transform(matrix)``.
+* A point is a direction, such as a search direction or a viewpoint:
+  :class:`~samply.Sphere`, the unit vectors.
+* A point is a subspace, such as a plane to project data onto:
+  :class:`~samply.Grassmannian`.
+* A point must keep its component along a vector, such as a step along a level
+  set: ``Ball(d).orthogonal_to(vector)`` or ``Sphere(d).orthogonal_to(vector)``.
 
-Each design is measured against the same number of uniform random points, so
+Choosing a strategy
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - You need
+     - Use
+   * - Independent random points, as for Monte Carlo
+     - :func:`~samply.uniform`
+   * - An even cover for integration or an experiment, in any dimension, that
+       more points can extend
+     - :func:`~samply.sobol`, with a power of 2 points, or
+       :func:`~samply.halton`, with any number
+   * - Every input's range covered by a few runs over many inputs
+     - :func:`~samply.lhs`, or :func:`~samply.latinized_cvt` to also keep the
+       points apart, up to about 20 dimensions
+   * - Points kept apart, but random-looking
+     - :func:`~samply.poisson_disk`
+   * - Points spread as evenly as possible
+     - :func:`~samply.cvt`
+   * - A sweep of a few inputs over a regular grid
+     - :func:`~samply.grid`, in a box
+
+:func:`~samply.poisson_disk` and :func:`~samply.cvt` treat a boundary
+differently from the interior, so in a box or ball they are only uniform in a
+few dimensions: from about five, their points are far from uniform, and
+averages over them are biased (see :doc:`validation`). On the sphere, a
+periodic box and the Grassmannian, which have no boundary, they work in any
+dimension.
+
+The figures below compare the strategies as the dimension grows, averaged over
+a few seeds; :doc:`validation` measures them further, up to 50 dimensions.
+
+Points in a box
+---------------
+
+Each strategy is measured against the same number of uniform random points, so
 a value below 1 on the left and right, or above 1 in the middle, beats random.
-Discrepancy measures how evenly the points fill the cube, the closest pair
+Discrepancy measures how evenly the points fill the box, the closest pair
 shows clumps, and the largest empty gap shows holes.
 
 .. plot::
-   :caption: 256 points from each hypercube design, relative to 256 uniform
-      random points (the dashed line at 1). A good design sits below the
+   :caption: 256 points from each strategy in a box, relative to 256 uniform
+      random points (the dashed line at 1). A good strategy sits below the
       dashed line on the left and right and above it in the middle; the
       farther from the line, the bigger its edge over random points.
 
    import sampler_comparison
-   sampler_comparison.hypercube()
+   sampler_comparison.box()
 
-* :func:`hypercube.halton() <samply.hypercube.halton>` is the most even by discrepancy in every
-  dimension, and it can be extended by asking for more points.
-* :func:`hypercube.lhs() <samply.hypercube.lhs>` guarantees evenly spread one-dimensional
-  projections, but not much more: it clumps and leaves holes about as often as
-  random points do.
-* :func:`hypercube.cvt() <samply.hypercube.cvt>` keeps points farthest apart and leaves the
-  smallest holes, by a wide margin in low dimensions. In five dimensions and up
-  it is less even than random points by discrepancy, because each point moves
-  to the center of its region, which pulls points in from the faces and
-  corners where most of the volume of a high-dimensional cube lies.
-* :func:`hypercube.poisson_disk() <samply.hypercube.poisson_disk>` keeps points as far apart as
-  :func:`hypercube.cvt() <samply.hypercube.cvt>` does, but stays more even than random points
-  in every dimension, since it reaches the faces and corners. Its points are
-  random rather than settled into a regular pattern.
-* By 20 dimensions, a few hundred points from any design look much like random
-  points: covering a high-dimensional space evenly takes far more points.
+* :func:`~samply.sobol` is the most even by discrepancy in every dimension,
+  with :func:`~samply.halton` close behind.
+* :func:`~samply.lhs` evens out each input on its own, so it is more even than
+  random points, but it clumps and leaves holes about as often as they do.
+* :func:`~samply.poisson_disk` keeps points farthest apart and :func:`~samply.cvt`
+  leaves the smallest holes, by a wide margin in two or three dimensions. From
+  five dimensions both are less even than random points by discrepancy:
+  Poisson disk crowds the faces, and a CVT pulls its points in from them, where
+  most of a high-dimensional box's volume lies.
+* :func:`~samply.latinized_cvt` keeps most of a CVT's spacing while staying
+  more even than random points up to about 20 dimensions.
+* By 20 dimensions, a few hundred points from any strategy look much like
+  random points: covering a high-dimensional space evenly takes far more
+  points.
 
-:func:`hypercube.grid() <samply.hypercube.grid>` is left out, since it only makes a complete grid
-when the number of points is a perfect power of the dimension.
-
-Points in the ball
-------------------
-
-Each design is measured against the same number of uniform random points, as
-in the hypercube.
+Points in a ball
+----------------
 
 .. plot::
-   :caption: 256 points from each ball design, relative to 256 uniform random
-      points (the dashed line at 1). A good design sits above the dashed line
-      on the left and below it on the right.
+   :caption: 256 points from each strategy in a ball, relative to 256 uniform
+      random points (the dashed line at 1). A good strategy sits above the
+      dashed line on the left and below it on the right.
 
    import sampler_comparison
    sampler_comparison.ball()
 
-* :func:`ball.poisson_disk() <samply.ball.poisson_disk>` keeps points farthest
-  apart in every dimension, though by ten dimensions it leaves holes as large
-  as random points do.
-* :func:`ball.cvt() <samply.ball.cvt>` leaves the smallest holes in every
-  dimension. Like :func:`hypercube.cvt() <samply.hypercube.cvt>`, it pulls its
-  points in from the surface, where most of a high-dimensional ball's volume
-  lies, and by 20 dimensions its closest pair is closer than random.
-* :func:`ball.sobol() <samply.ball.sobol>` maps a low-discrepancy sequence into
-  the ball. Its points are closer together than the other two's in low
-  dimensions, but better spaced than random points in every dimension, and it
-  costs little more than random points and can be extended by asking for
-  more points.
+* :func:`~samply.poisson_disk` keeps points farthest apart and :func:`~samply.cvt`
+  leaves the smallest holes, in every dimension. These measure spacing, not
+  where the points are: in a ball from about five dimensions, Poisson disk
+  crowds the surface and a CVT pulls away from it (see :doc:`validation`).
+* :func:`~samply.sobol` and :func:`~samply.halton` carry low-discrepancy
+  sequences into the ball by a map that keeps volume. They are better spaced
+  than random points in every dimension, and unbiased.
 
 Directions
 ----------
 
 .. plot::
-   :caption: 100 directions from each directional sampler, as angles, with
-      100 random directions dashed for reference. A good sampler sits above
-      the dashed line on the left and below it on the right.
+   :caption: 128 directions from each strategy, as angles, with 128 random
+      directions dashed for reference. A good strategy sits above the dashed
+      line on the left and below it on the right.
 
    import sampler_comparison
-   sampler_comparison.directional()
+   sampler_comparison.sphere()
 
-:func:`directional.cvt() <samply.directional.cvt>` keeps directions farther apart and leaves
-smaller gaps than :func:`directional.uniform() <samply.directional.uniform>` in every dimension. As
-with points in the hypercube, the advantage shrinks as the dimension grows, and
-in high dimensions any two random directions are already nearly orthogonal.
+:func:`~samply.cvt` and :func:`~samply.poisson_disk` keep directions farthest
+apart and leave the smallest gaps, in every dimension; the sphere has no
+boundary, so they are unbiased here. :func:`~samply.sobol` and
+:func:`~samply.halton` do a little better than random directions, and
+:func:`~samply.lhs` about as well as them. As in a box, the advantage shrinks
+as the dimension grows, and in high dimensions any two random directions are
+already nearly orthogonal.
+
+Subspaces
+---------
+
+On the Grassmannian, :func:`~samply.uniform`, :func:`~samply.poisson_disk` and
+:func:`~samply.cvt` all work, compared by the angles between subspaces. A CVT
+comes within about a degree of the best packings known: 12 lines of the plane
+15 degrees apart, and 6 lines or planes of 3-D space 63 degrees apart. The
+strategies that start from the hypercube do not apply, since there is no
+known map from it that keeps subspaces evenly spread.
 
 Cost
 ----
 
-How long a sampler takes depends on the machine, so these are rough tiers
+How long a strategy takes depends on the machine, so these are rough tiers
 rather than timings.
 
-* **Instant**: the random samplers (:func:`hypercube.uniform() <samply.hypercube.uniform>`,
-  :func:`ball.uniform() <samply.ball.uniform>`, :func:`directional.uniform() <samply.directional.uniform>`),
-  :func:`hypercube.grid() <samply.hypercube.grid>`, :func:`hypercube.lhs() <samply.hypercube.lhs>`,
-  :func:`hypercube.halton() <samply.hypercube.halton>` and
-  :func:`ball.sobol() <samply.ball.sobol>` take milliseconds for thousands of points in
-  any dimension, and memory only for the points themselves.
-* **Seconds**: :func:`hypercube.cvt() <samply.hypercube.cvt>`,
-  :func:`ball.cvt() <samply.ball.cvt>` and
-  :func:`directional.cvt() <samply.directional.cvt>` refine their points over many rounds of
-  random queries, taking under a second for a thousand points in two
-  dimensions and several seconds in ten. They take longer with more points,
-  more dimensions or a smaller ``epsilon``, but little memory.
-* **Seconds, growing quickly in high dimensions**:
-  :func:`hypercube.poisson_disk() <samply.hypercube.poisson_disk>`, like
-  :func:`ball.poisson_disk() <samply.ball.poisson_disk>`, starts from several times as many
-  random points as it returns and removes the most crowded ones. In two or
-  three dimensions only nearby points matter, so ten thousand points take a
-  couple of seconds. In higher dimensions nearly every pair of points is
-  nearby, so the time grows with the square of the number of points: a
-  thousand points in ten dimensions take a few seconds, and five times as
-  many take more than a minute. Its memory stays modest either way.
+* **Instant**: :func:`~samply.uniform`, :func:`~samply.grid`,
+  :func:`~samply.lhs`, :func:`~samply.halton` and :func:`~samply.sobol` take
+  milliseconds for thousands of points in any dimension, and memory only for
+  the points themselves.
+* **Seconds**: :func:`~samply.cvt` and :func:`~samply.latinized_cvt` refine
+  their points over many rounds of random queries, taking under a second for
+  a thousand points in two dimensions and a few seconds in ten. They take
+  longer with more points, more dimensions or a smaller ``epsilon``, but
+  little memory.
+* **Seconds, growing quickly in high dimensions**: :func:`~samply.poisson_disk`
+  starts from several times as many random points as it returns and removes
+  the most crowded ones. In two or three dimensions only nearby points matter,
+  so ten thousand points take under a second. In higher dimensions nearly
+  every pair of points is nearby, so the time grows with the square of the
+  number of points: a thousand points in ten dimensions take under a second,
+  and four thousand about a minute. Its memory stays modest either way.
