@@ -11,7 +11,8 @@ and clusters built as test sets for topology and clustering experiments; they
 are not designs for covering a space.
 
 The figures below compare the designs as the dimension grows, averaged over a
-few seeds.
+few seeds. For the ideas behind the samplers, and how they fit together, see
+:doc:`theory`.
 
 Points in the hypercube
 -----------------------
