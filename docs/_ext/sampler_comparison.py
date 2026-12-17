@@ -8,62 +8,44 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.distance import pdist
 from scipy.stats import qmc
-from sklearn.neighbors import NearestNeighbors
+from scipy.spatial import cKDTree
 
 import samply
+from validation_plots import STYLE
 
 DIMENSIONS = [2, 3, 5, 10, 20]
 SEEDS = range(3)
-HYPERCUBE_COUNT = 256
+BOX_COUNT = 256
 BALL_COUNT = 256
-DIRECTIONAL_COUNT = 100
+SPHERE_COUNT = 128
 PROBES = 20000
 
-HYPERCUBE = {
-    "uniform": samply.hypercube.uniform,
-    "lhs": samply.hypercube.lhs,
-    "halton": samply.hypercube.halton,
-    "sobol": samply.hypercube.sobol,
-    "cvt": samply.hypercube.cvt,
-    "latinized_cvt": samply.hypercube.latinized_cvt,
-    "poisson_disk": samply.hypercube.poisson_disk,
+# Every strategy that works on each domain; latinized_cvt needs a box
+STRATEGIES = {
+    name: getattr(samply, name)
+    for name in ["uniform", "lhs", "halton", "sobol", "poisson_disk", "cvt"]
 }
-
-BALL = {
-    "uniform": samply.ball.uniform,
-    "sobol": samply.ball.sobol,
-    "cvt": samply.ball.cvt,
-    "poisson_disk": samply.ball.poisson_disk,
-}
-
-DIRECTIONAL = {
-    "uniform": samply.directional.uniform,
-    "cvt": samply.directional.cvt,
-    "poisson_disk": samply.directional.poisson_disk,
-}
+BOX = {**STRATEGIES, "latinized_cvt": samply.latinized_cvt}
+BALL = STRATEGIES
+SPHERE = STRATEGIES
 
 
-def _sample(name, sampler, count, dimensionality, seed):
-    np.random.seed(seed)
-    if name in ("halton", "sobol"):
-        return sampler(count, dimensionality, seed=seed)
-    return sampler(count, dimensionality)
+def _sample(sampler, count, domain, seed):
+    return sampler(count, domain, rng=seed)
 
 
 def _largest_gap(points, probes):
     """The farthest any probe is from its nearest point."""
-    nn = NearestNeighbors(n_neighbors=1).fit(points)
-    return nn.kneighbors(probes)[0].max()
+    return cKDTree(points).query(probes)[0].max()
 
 
-def _hypercube_measures(points, seed):
+def _box_measures(points, seed):
     probes = np.random.default_rng([1, seed]).uniform(size=(PROBES, points.shape[1]))
     return qmc.discrepancy(points), pdist(points).min(), _largest_gap(points, probes)
 
 
 def _ball_measures(points, seed):
-    np.random.seed(1000 + seed)
-    probes = samply.ball.uniform(PROBES, points.shape[1])
+    probes = samply.Ball(points.shape[1]).uniform(PROBES, np.random.default_rng([3, seed]))
     return pdist(points).min(), _largest_gap(points, probes)
 
 
@@ -72,19 +54,16 @@ def _angle(chord):
     return np.degrees(2 * np.arcsin(np.minimum(chord / 2, 1)))
 
 
-def _directional_measures(points, seed):
+def _sphere_measures(points, seed):
     probes = np.random.default_rng([2, seed]).normal(size=(PROBES, points.shape[1]))
     probes /= np.linalg.norm(probes, axis=1, keepdims=True)
     return _angle(pdist(points).min()), _angle(_largest_gap(points, probes))
 
 
-def _average(samplers, count, measures):
+def _average(samplers, count, domain, measures):
     return {
         (name, d): np.mean(
-            [
-                measures(_sample(name, sampler, count, d, seed), seed)
-                for seed in SEEDS
-            ],
+            [measures(_sample(sampler, count, domain(d), seed), seed) for seed in SEEDS],
             axis=0,
         )
         for name, sampler in samplers.items()
@@ -106,10 +85,10 @@ REFERENCE = {"color": "0.4", "ls": "--", "lw": 1.2, "zorder": 3}
 
 def _plot_designs(ax, samplers, values):
     """Plot each sampler's ``values(name)`` over the dimensions, in a fixed color."""
-    for i, name in enumerate(samplers):
+    for name in samplers:
         if name == "uniform":
             continue
-        ax.plot(DIMENSIONS, values(name), "o-", color=f"C{i}", label=name, ms=4)
+        ax.plot(DIMENSIONS, values(name), label=name, ms=5, lw=1.8, **STYLE[name])
 
 
 def _legend(fig, axes):
@@ -117,9 +96,9 @@ def _legend(fig, axes):
     fig.legend(handles, labels, loc="outside right center")
 
 
-def hypercube():
-    """Compare the hypercube designs with uniform random points."""
-    results = _average(HYPERCUBE, HYPERCUBE_COUNT, _hypercube_measures)
+def box():
+    """Compare the strategies in a box with uniform random points."""
+    results = _average(BOX, BOX_COUNT, samply.Box, _box_measures)
     titles = [
         "Discrepancy\n(lower is more even)",
         "Closest pair\n(higher is fewer clumps)",
@@ -130,7 +109,7 @@ def hypercube():
         ax.axhline(1, label="uniform", **REFERENCE)
         _plot_designs(
             ax,
-            HYPERCUBE,
+            BOX,
             lambda name, k=k: [
                 results[name, d][k] / results["uniform", d][k] for d in DIMENSIONS
             ],
@@ -143,8 +122,8 @@ def hypercube():
 
 
 def ball():
-    """Compare the ball designs with uniform random points."""
-    results = _average(BALL, BALL_COUNT, _ball_measures)
+    """Compare the strategies in a ball with uniform random points."""
+    results = _average(BALL, BALL_COUNT, samply.Ball, _ball_measures)
     titles = [
         "Closest pair\n(higher is fewer clumps)",
         "Largest empty gap\n(lower is fewer holes)",
@@ -165,9 +144,9 @@ def ball():
     _legend(fig, axes)
 
 
-def directional():
-    """Compare evenly spread directions with random ones."""
-    results = _average(DIRECTIONAL, DIRECTIONAL_COUNT, _directional_measures)
+def sphere():
+    """Compare the strategies on the sphere of directions with random ones."""
+    results = _average(SPHERE, SPHERE_COUNT, samply.Sphere, _sphere_measures)
     titles = [
         "Smallest angle between two directions\n(higher is fewer clumps)",
         "Largest angle to the nearest direction\n(lower is fewer holes)",
@@ -182,7 +161,7 @@ def directional():
         )
         _plot_designs(
             ax,
-            DIRECTIONAL,
+            SPHERE,
             lambda name, k=k: [results[name, d][k] for d in DIMENSIONS],
         )
         _dimension_axis(ax)

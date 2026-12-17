@@ -44,45 +44,47 @@ samply
 
 .. introduction
 
-A Python library for generating space-filling sample sets of low to moderate
-dimensional data from domains including:
-
-* Euclidean space
-* Grassmannian atlas
-* Surface of an n-Sphere
+samply places points in a space evenly, in any number of dimensions: designs
+for computer experiments, quasi-Monte Carlo integration, search directions,
+random projections and more.
 
 .. LONG_DESCRIPTION
 
-A Collection of Space-filling Sampling Designs for Arbitrary Dimensions.
-The API is structured such that the top level packages represent the shape
-of the domain you are interested in. All of them are space-filling designs
-except shape, and normal and multimodal in hypercube, which are synthetic
-test data sets built for topology and clustering experiments:
+Every point set is two choices: a **domain**, where the points may lie, and a
+**strategy**, how they are placed. Any strategy works on any domain that can
+answer what it needs.
 
-* ball - The n-dimensional solid unit ball
-* directional - The space of unit length directions in n-dimensional space. You can also consider this a sampling of the boundary of the n-dimensional unit ball.
-* hypercube - The n-dimensional solid unit hypercube :math:`x \\in [0,1]^n`.
-* subspace - Sampling the (n-1)-dimensional subspace orthogonal to a vector or sampling the Grassmannian Atlas of projections from a dimension n to a lower dimension m.
-* shape - a collection of test shapes in the n-dimensional unit hypercube: solid spherical shells, and thin, noisy bands around a cross, a curve and parallel stripes. The cross is non-manifold where its branches meet. For now these must all be sampled using a uniform distribution.
+Domains:
 
-Within each module is a list of ways to fill the space of the samples.
-Note, that not all of the methods listed below are applicable to the modules
-listed above. They include:
+* ``Box`` - the unit hypercube, optionally periodic; ``transform`` gives a box
+  of any size
+* ``Ball`` - the solid unit ball; ``transform`` gives an ellipsoid
+* ``Sphere`` - the unit vectors, or directions
+* ``Grassmannian`` - the k-dimensional subspaces through the origin
+* ``orthogonal_to(vector)`` - the ball or directions of the hyperplane a vector
+  is normal to
 
-* Uniform - a random, uniform distribution of points (available for ball, directional, hypercube, subspace (orthogonal_ball and orthogonal_directional), and shape)
-* Grid - a regular grid of points (available for hypercube)
-* Normal - a fixed Gaussian test set centered in the hypercube (available for hypercube)
-* Multimodal - a mixture of Gaussian clusters as a test set (available for hypercube)
-* CVT - an approximate centroidal Voronoi tessellation of the points constrained to the given space (available for hypercube, ball and directional, and for subspace's orthogonal_ball and orthogonal_directional through their sampler argument)
-* Latinized CVT - a CVT adjusted so every one-dimensional projection is evenly spread, as in LHS (available for hypercube)
-* LHS - a Latin hypercube sampling design of points constrained to the space (available for hypercube)
-* Halton - a deterministic, low-discrepancy sequence of points (available for hypercube)
-* Sobol - a scrambled Sobol' low-discrepancy sequence of points (available for hypercube and ball, and for subspace's orthogonal_ball through its sampler argument)
-* Poisson disk - random points no two of which are close together, by weighted sample elimination (available for hypercube, ball and directional, and for subspace's orthogonal_ball and orthogonal_directional through their sampler argument)
+Strategies:
 
-The python CVT code is adapted from a C++ implementation provided by
-Carlos Correa. The Grassmannian sampler is adapted from code from Shusen
-Liu.
+* ``uniform`` - independent random points
+* ``sobol`` and ``halton`` - low-discrepancy sequences, the most even cover
+  for integration in any dimension
+* ``lhs`` - a Latin hypercube, which evens out every input on its own
+* ``poisson_disk`` - random points, no two close together, by weighted sample
+  elimination
+* ``cvt`` - a centroidal Voronoi tessellation, the most evenly spread points
+* ``latinized_cvt`` - a CVT whose inputs are each evenly spread, in a box
+* ``grid`` - a regular grid, in a box
+
+The ``datasets`` module holds synthetic test data with known structure, such as
+shells, clusters and curves, for topology and clustering experiments.
+
+The documentation explains how to choose a domain and a strategy, and checks
+every strategy against exact laws in up to 50 dimensions:
+https://samply.readthedocs.io
+
+The CVT code is adapted from a C++ implementation by Carlos Correa, and the
+Grassmannian sampler from code by Shusen Liu.
 
 .. END_LONG_DESCRIPTION
 
@@ -110,18 +112,19 @@ Otherwise, you can download the repository for the most cutting edge additions::
 Usage
 =====
 
-You can use the library from python such as the examples below::
+Call a strategy with a number of points and a domain::
 
     import samply
 
-    direction_samples = samply.directional.uniform(10000, 2)
-    ball_samples = samply.ball.uniform(10000, 2)
-    scvt_samples = samply.directional.cvt(10000, 2)
-    cvt_samples = samply.hypercube.cvt(10000, 2)
+    points = samply.sobol(256, samply.Box(5), rng=0)
+    disk = samply.cvt(100, samply.Ball(2), rng=0)
+    directions = samply.poisson_disk(40, samply.Sphere(3), rng=0)
+    planes = samply.uniform(10, samply.Grassmannian(5, 2), rng=0)
+    level_set = samply.cvt(20, samply.Sphere(3).orthogonal_to([1, 1, 1]), rng=0)
 
-    projection_samples = samply.subspace.grassmannian(10000, 3, 2)
-
-The ``*samples`` variables will be NxD matrices where N is the number of samples requested and D is the dimensionality of the sampler or the requested dimensionality.
+Each returns a ``(count, dimension)`` array of points, or ``(count, dimension,
+k)`` orthonormal bases on the Grassmannian. ``rng`` is a seed or a
+``numpy.random.Generator``; the same seed gives the same points.
 
 .. end-usage
 
@@ -136,22 +139,3 @@ The test suite can be run with pytest from the repository root::
     pytest
 
 .. end-testing
-
-.. example
-
-Example
-=======
-
-To test drive a subset of the different samplers in action, check out this little `web app <https://samply.appspot.com/>`_ hosted on the Google Cloud Platform which is using samply under the covers. Note, the CVT is still rather inefficient for larger sample sizes.
-
-.. end-example
-
-.. todo
-
-What's Next
-===========
-
-Forthcoming:
- * Improved documentation
-
-.. end-todo

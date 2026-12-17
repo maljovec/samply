@@ -167,13 +167,16 @@ answers them is a domain, so new domains need no changes to samply.
      - A map from the unit cube into the domain that keeps uniform points
        uniform
 
-The first release has five primitive domains, ``Box``, ``Ball``, ``Sphere``,
-``Simplex`` and ``Grassmannian``, and two ways to build new domains from them:
+samply 1.0 has four primitive domains, ``Box``, ``Ball``, ``Sphere`` and
+``Grassmannian`` (a ``Simplex`` is planned), and two ways to build new domains
+from them:
 
-* ``domain.orthogonal_to(vector)`` keeps only the part orthogonal to a vector:
-  the ball or directions of a hyperplane;
-* ``domain.transform(matrix, offset)`` applies a linear map: an ellipsoid is a
-  transformed ball, and a box of any size is a transformed unit box.
+* ``domain.orthogonal_to(vector)`` keeps only the part of a ball or sphere
+  orthogonal to a vector: the ball or directions of a hyperplane;
+* ``domain.transform(matrix, offset)`` applies a linear map to a box, ball or
+  sphere: an ellipsoid is a transformed ball, and a box of any size is a
+  transformed unit box. A sphere only takes maps that keep angles, since any
+  other would crowd uniform points where it squeezes the sphere.
 
 Strategies
 ~~~~~~~~~~
@@ -208,8 +211,10 @@ Randomness and density
 ~~~~~~~~~~~~~~~~~~~~~~
 
 * Every strategy takes ``rng``: a seed or a :class:`numpy.random.Generator`.
-  The same ``rng`` gives the same points.
-* Every strategy reserves a ``density`` argument. The first release is uniform
+  The same ``rng`` gives the same points. The one exception is ``grid``, which
+  has nothing random in it and is asked for by points per axis rather than a
+  count.
+* Every strategy reserves a ``density`` argument. samply 1.0 is uniform
   only, and each strategy will accept densities when it supports them. This
   is not the same change for every strategy: random sampling needs a way to
   draw from the density; a CVT weights its centroids, but its points then
@@ -219,15 +224,19 @@ Randomness and density
   low-discrepancy sequences only follow a density easily when its
   coordinates are independent.
 
-From today's samplers
-~~~~~~~~~~~~~~~~~~~~~
+From samply 0.x
+~~~~~~~~~~~~~~~
+
+Every sampler of samply 0.x has a counterpart in 1.0, or a reason it was
+dropped. The strategies take ``rng`` in place of NumPy's global random state
+and of ``seed``.
 
 .. list-table::
    :header-rows: 1
    :widths: 45 55
 
-   * - Today
-     - In 1.0
+   * - samply 0.x
+     - samply 1.0
    * - ``hypercube.<strategy>(count, d)``
      - ``<strategy>(count, Box(d))``
    * - ``hypercube.poisson_disk(count, d)``
@@ -242,8 +251,17 @@ From today's samplers
      - ``s(count, Ball(len(v)).orthogonal_to(v))``
    * - ``subspace.orthogonal_directional(v, count, sampler=s)``
      - ``s(count, Sphere(len(v)).orthogonal_to(v))``
+   * - ``hypercube.grid(count, d)``
+     - ``grid(Box(d), per_axis=n)``, with ``n ** d`` points
+   * - ``hypercube.halton(count, d, seed=s)``, likewise ``sobol``
+     - ``halton(count, Box(d), rng=s)``: the same points for the same seed
    * - ``hypercube.normal``, ``hypercube.multimodal`` and ``shape.*``
      - ``datasets.*``: test data, drawn at random
+   * - ``nullspace`` and ``subspace.orthogonalize``
+     - Dropped: linear algebra rather than sampling; see
+       :func:`scipy.linalg.null_space` and :func:`numpy.linalg.qr`
+   * - ``verbose`` of the CVT samplers
+     - Dropped: progress is logged at DEBUG on ``samply.strategies``
 
 What samply does not do
 -----------------------
