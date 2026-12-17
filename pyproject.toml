@@ -21,7 +21,6 @@ dynamic = ["version"]
 dependencies = [
     "scipy>=1.15",
     "numpy",
-	"scikit-learn",
 ]
 
 [project.urls]

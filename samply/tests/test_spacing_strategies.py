@@ -1,7 +1,10 @@
 import logging
+import math
+import tracemalloc
 
 import numpy as np
 import pytest
+from scipy.spatial import KDTree
 from scipy.spatial.distance import pdist
 
 import samply
@@ -199,3 +202,107 @@ def test_cvt_logs_its_progress(caplog):
         samply.cvt(4, Box(2), epsilon=0.1, rng=0)
     assert "Iter 10000" in caplog.text
     assert "Converged" in caplog.text
+
+
+# Sample elimination's radius and its ways of finding the most crowded point
+
+
+def test_max_poisson_disk_radius_in_2d_and_3d():
+    # Equation 2 of the paper
+    np.testing.assert_allclose(
+        _poisson_disk.max_radius(100, 2), math.sqrt(1 / (2 * math.sqrt(3) * 100))
+    )
+    np.testing.assert_allclose(
+        _poisson_disk.max_radius(100, 3), (1 / (4 * math.sqrt(2) * 100)) ** (1 / 3)
+    )
+
+
+@pytest.mark.parametrize("dimension", [1, 4, 5, 6, 7, 10, 20])
+def test_max_poisson_disk_radius_fills_the_volume_with_hyperspheres(dimension):
+    # Equation 3 of the paper: count hyperspheres of this radius have the
+    # domain's volume
+    radius = _poisson_disk.max_radius(100, dimension)
+    ball = math.pi ** (dimension / 2) / math.gamma(dimension / 2 + 1)
+    np.testing.assert_allclose(100 * ball * radius**dimension, 1)
+
+
+@pytest.mark.parametrize(("count", "dimension"), [(300, 2), (300, 3), (200, 6)])
+def test_poisson_disk_is_the_same_without_storing_pairs(count, dimension, monkeypatch):
+    domain = Box(dimension, periodic=True)
+    stored = samply.poisson_disk(count, domain, rng=1)
+    monkeypatch.setattr(_poisson_disk, "MAX_STORED_PAIRS", 0)
+    monkeypatch.setattr(_poisson_disk, "MAX_NEIGHBORS", 0)
+    np.testing.assert_array_equal(samply.poisson_disk(count, domain, rng=1), stored)
+
+
+def test_poisson_disk_memory_does_not_grow_with_pairs():
+    # In 10-D nearly every pair of the 5000 candidates are neighbors; storing
+    # them took over 1.5 GB
+    tracemalloc.start()
+    samply.poisson_disk(1000, Box(10, periodic=True), rng=0)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 100e6
+
+
+@pytest.mark.parametrize(
+    ("count", "domain"),
+    [(2000, Box(2, periodic=True)), (1000, Box(3, periodic=True)), (1000, Sphere(3))],
+    ids=repr,
+)
+def test_poisson_disk_is_the_same_with_a_heap(count, domain, monkeypatch):
+    # With few neighbors per candidate, the most crowded one comes from a
+    # heap rather than a search of every candidate
+    heap = samply.poisson_disk(count, domain, rng=2)
+    monkeypatch.setattr(_poisson_disk, "MAX_NEIGHBORS", 0)
+    np.testing.assert_array_equal(samply.poisson_disk(count, domain, rng=2), heap)
+
+
+# How CVT refines its generators
+
+
+def test_cvt_stops_only_once_every_generator_settles():
+    # Every query lands on the first generator, so the second never moves. The
+    # rounds must keep going until the first one settles too. Each move is
+    # along (-1, 1), so its plain sum is 0 while its sum of squares is not.
+    generators = np.array([[0.9, 0.1], [1.0, 0.0]])
+    query = np.array([0.1, 0.9])
+
+    class Rigged(Box):
+        def uniform(self, count, rng):
+            if count == len(generators):
+                return generators.copy()
+            return np.tile(query, (count, 1))
+
+    epsilon = 1e-6
+    points = samply.cvt(
+        2, Rigged(2), max_iterations=1000, epsilon=epsilon, update_size=10
+    )
+    expected = generators[0]
+    while True:
+        moved = (expected + 10 * query) / 11
+        settled = np.sum((moved - expected) ** 2) < epsilon**2
+        expected = moved
+        if settled:
+            break
+    np.testing.assert_allclose(points, [expected, generators[1]])
+
+
+@pytest.mark.parametrize("domain", [Box(2), Ball(2), Sphere(3)], ids=repr)
+def test_cvt_puts_each_point_at_its_regions_centroid(domain):
+    points = samply.cvt(20, domain, rng=0)
+    queries = domain.uniform(200_000, np.random.default_rng(1))
+    sites = KDTree(points).query(queries)[1]
+    centroids = np.zeros_like(points)
+    np.add.at(centroids, sites, queries)
+    centroids = domain.project(centroids / np.bincount(sites, minlength=20)[:, None])
+    assert np.max(np.linalg.norm(points - centroids, axis=1)) <= 0.05
+
+
+@pytest.mark.parametrize("domain", [Box(2), Sphere(3)], ids=repr)
+def test_cvt_spaces_many_points_evenly(domain):
+    # A fixed 10,000 queries a round left the closest pair at about half the
+    # mean nearest-neighbor distance; 50 queries per point make it 0.7+
+    points = samply.cvt(2000, domain, rng=0)
+    distances = KDTree(points).query(points, 2)[0][:, 1]
+    assert distances.min() / distances.mean() > 0.65

@@ -551,7 +551,8 @@ def grid(
     Parameters
     ----------
     domain : Box
-        The box; other domains have no axes to lay a grid along.
+        The box. A grid is only evenly spaced in a box: carried into a ball or
+        onto a sphere by polar coordinates, it would bunch into spokes.
     per_axis : int
         The number of values along each axis, at least 1.
     density : None
