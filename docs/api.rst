@@ -18,6 +18,16 @@ Strategies
 
 .. autofunction:: samply.cvt
 
+.. autofunction:: samply.latinized_cvt
+
+.. autofunction:: samply.lhs
+
+.. autofunction:: samply.halton
+
+.. autofunction:: samply.sobol
+
+.. autofunction:: samply.grid
+
 Domains
 ~~~~~~~
 

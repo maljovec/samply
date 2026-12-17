@@ -13,6 +13,7 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import betaincinv
 
 
 @runtime_checkable
@@ -32,6 +33,11 @@ class Domain(Protocol):
     period : float or None
         The length after which coordinates wrap around, for a domain whose
         opposite faces meet, or ``None``.
+
+    A domain may also have ``from_cube(points)``, which carries points of the
+    unit hypercube with one coordinate per intrinsic dimension into the
+    domain, so that uniform points become uniform points. Strategies that
+    start from the hypercube, such as :func:`samply.sobol`, need it.
     """
 
     @property
@@ -122,6 +128,10 @@ class Box:
             return np.where(wrapped < 1.0, wrapped, 0.0)
         return np.clip(points, 0.0, 1.0)
 
+    def from_cube(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """The box is the hypercube, so ``points`` stay where they are."""
+        return np.asarray(points, dtype=float)
+
 
 @dataclass(frozen=True)
 class Ball:
@@ -178,6 +188,21 @@ class Ball:
         points = np.asarray(points, dtype=float)
         norms = np.linalg.norm(points, axis=-1, keepdims=True)
         return points / np.maximum(norms, 1.0)
+
+    def from_cube(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Carry points of the unit hypercube into the ball, keeping volume.
+
+        The first coordinate ``u`` sets the distance from the center,
+        ``u ** (1 / dimension)``, and the rest set the direction, as in
+        :meth:`Sphere.from_cube`. In one dimension the point is ``2 * u - 1``.
+        The map keeps volume but not distances: it squeezes the hypercube
+        most near the center.
+        """
+        points = np.asarray(points, dtype=float)
+        if self.dimension == 1:
+            return 2 * points - 1
+        radii = points[:, :1] ** (1 / self.dimension)
+        return radii * _direction_from_cube(points[:, 1:], self.dimension)
 
 
 @dataclass(frozen=True)
@@ -247,3 +272,45 @@ class Sphere:
         if np.any(norms == 0):
             raise ValueError("The origin has no nearest direction.")
         return points / norms
+
+    def from_cube(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Carry points of the unit hypercube onto the sphere, keeping area.
+
+        A point ``u`` of the ``dimension - 1``-dimensional hypercube gives a
+        direction in hyperspherical coordinates: each coordinate but the last
+        sets the cosine of a polar angle, by the inverse of that cosine's
+        distribution over uniform directions, and the last sets the final
+        angle, ``2 * pi * u[-1]``. In two dimensions this is the angle alone.
+        Directions on either side of the seam where that angle wraps around
+        come from opposite faces of the hypercube.
+
+        Raises
+        ------
+        ValueError
+            In one dimension, where the two directions leave no hypercube to
+            map from.
+        """
+        if self.dimension == 1:
+            raise ValueError("Sphere(1) has only two directions, and no from_cube.")
+        return _direction_from_cube(np.asarray(points, dtype=float), self.dimension)
+
+
+def _direction_from_cube(
+    points: npt.NDArray[np.float64], dimension: int
+) -> npt.NDArray[np.float64]:
+    """Directions in ``dimension >= 2`` from ``dimension - 1`` coordinates."""
+    # Build the direction one coordinate at a time: in an m-dimensional
+    # space, the first coordinate of a random direction, mapped from [-1, 1]
+    # to [0, 1], follows a beta distribution with both parameters (m - 1) / 2,
+    # and the rest is a random direction in m - 1 dimensions, scaled down
+    direction = np.empty((len(points), dimension))
+    scale = np.ones(len(points))
+    for j in range(1, dimension - 1):
+        a = (dimension - j) / 2
+        cosine = 2 * betaincinv(a, a, points[:, j - 1]) - 1
+        direction[:, j - 1] = scale * cosine
+        scale = scale * np.sqrt(1 - cosine**2)
+    angle = 2 * np.pi * points[:, -1]
+    direction[:, -2] = scale * np.cos(angle)
+    direction[:, -1] = scale * np.sin(angle)
+    return direction

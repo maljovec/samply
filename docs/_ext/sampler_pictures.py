@@ -230,6 +230,56 @@ PICTURES = {
             "dark patches are holes."
         ),
     },
+    "samply.lhs": {
+        "panels": _domain_panels(),
+        "caption": (
+            "Latin hypercubes carried into the unit square, the unit disk and "
+            "onto the unit circle. In the square each of the 64 rows and columns "
+            "holds one point; the disk stratifies its area within each radius "
+            "and its angle instead. The shading is the distance to the nearest "
+            "point, on the same scale as every other picture of that domain: "
+            "dark patches are holes."
+        ),
+    },
+    "samply.halton": {
+        "panels": _domain_panels(),
+        "caption": (
+            "The first points of a generalized Halton sequence, carried into the "
+            "unit square, the unit disk and onto the unit circle. The shading is "
+            "the distance to the nearest point, on the same scale as every other "
+            "picture of that domain: dark patches are holes."
+        ),
+    },
+    "samply.sobol": {
+        "panels": _domain_panels(directions=32),
+        "caption": (
+            "The first points of a scrambled Sobol' sequence, carried into the "
+            "unit square, the unit disk and onto the unit circle, each a power "
+            "of 2. The shading is the distance to the nearest point, on the "
+            "same scale as every other picture of that domain: dark patches are "
+            "holes."
+        ),
+    },
+    "samply.latinized_cvt": {
+        "call": lambda f: f(COUNT, samply.Box(2), rng=SEED),
+        "frame": lambda ax, x: (_square_design(ax, x), _lhs_strata(ax, x)),
+        "caption": (
+            f"A {COUNT}-point Latinized centroidal Voronoi tessellation of Box(2): "
+            "spread apart like a CVT, with each of the "
+            f"{COUNT} rows and columns (ticked along the edges) holding exactly "
+            "one point. The shading is the distance to the nearest point, on the "
+            "same scale as every other picture of the square."
+        ),
+    },
+    "samply.grid": {
+        "call": lambda f: f(samply.Box(2), per_axis=8),
+        "frame": _square_design,
+        "caption": (
+            "grid(Box(2), per_axis=8): 64 points on a regular grid over the unit "
+            "square. The shading is the distance to the nearest point, on the "
+            "same scale as every other picture of the square."
+        ),
+    },
     "samply.ball.uniform": {
         "call": lambda f: f(COUNT, 2),
         "frame": _disk_design,
@@ -543,10 +593,10 @@ LHS_COUNT = 10
 LHS_DIMENSIONS = 6
 
 
-def _lhs_projections(fig):
+def _lhs_projections(fig, lhs=samply.hypercube.lhs):
     """Show each coordinate of a higher-dimensional Latin hypercube."""
     ax = fig.add_subplot()
-    x = samply.hypercube.lhs(LHS_COUNT, LHS_DIMENSIONS)
+    x = lhs(LHS_COUNT, LHS_DIMENSIONS)
     for t in np.linspace(0, 1, LHS_COUNT + 1):
         ax.axvline(t, color="0.75", lw=0.6, zorder=0)
     for j in range(LHS_DIMENSIONS):
@@ -561,12 +611,12 @@ def _lhs_projections(fig):
 HALTON_DIMENSIONS = 20
 
 
-def _halton_projections(fig):
+def _halton_projections(fig, halton=samply.hypercube.halton, name="hypercube.halton"):
     """Compare the last two coordinates of plain and generalized Halton points."""
     plain = qmc.Halton(HALTON_DIMENSIONS, scramble=False).random(300)
-    generalized = samply.hypercube.halton(300, HALTON_DIMENSIONS)
+    generalized = halton(300, HALTON_DIMENSIONS)
     for i, (title, x) in enumerate(
-        (("plain Halton", plain), ("samply.hypercube.halton", generalized))
+        (("plain Halton", plain), (f"samply.{name}", generalized))
     ):
         ax = fig.add_subplot(1, 2, i + 1)
         _square(ax)
@@ -586,6 +636,32 @@ HISTOGRAM_NOTE = (
 # Each supporting plot: a function that draws it on the figure, the figure size
 # if not the default, and its caption.
 SUPPORTING = {
+    "samply.lhs": {
+        "draw": lambda fig: _lhs_projections(
+            fig, lambda n, d: samply.lhs(n, samply.Box(d), rng=SEED)
+        ),
+        "caption": (
+            f"Every coordinate of a {LHS_COUNT}-point Latin hypercube in "
+            f"Box({LHS_DIMENSIONS}): in each dimension, each of the {LHS_COUNT} "
+            "strata holds exactly one point. Each row is one dimension and the "
+            "gray lines bound the strata: a correct Latin hypercube has exactly "
+            "one point between each pair of neighboring lines in every row."
+        ),
+    },
+    "samply.halton": {
+        "draw": lambda fig: _halton_projections(
+            fig, lambda n, d: samply.halton(n, samply.Box(d), rng=SEED), "halton"
+        ),
+        "figsize": (8, 4),
+        "caption": (
+            f"The last two coordinates of the first 300 points in "
+            f"Box({HALTON_DIMENSIONS}). The plain Halton sequence uses large, "
+            "nearby prime bases there and falls on a few parallel lines; the "
+            "generalized sequence's digit permutations break up those lines. A "
+            "good projection fills the square evenly, with no lines, stripes or "
+            "empty bands."
+        ),
+    },
     "samply.ball.uniform": {
         "draw": _ball_radii,
         "caption": (
