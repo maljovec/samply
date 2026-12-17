@@ -2,6 +2,33 @@
 API Documentation
 ================================================================================
 
+samply 1.0 (in progress)
+========================
+
+The API described in :doc:`theory`: one function per strategy, and one small
+object per domain. It is being built alongside the modules below, which it
+will replace.
+
+Strategies
+~~~~~~~~~~
+
+.. autofunction:: samply.uniform
+
+Domains
+~~~~~~~
+
+.. autoclass:: samply.Box
+    :members:
+
+.. autoclass:: samply.Ball
+    :members:
+
+.. autoclass:: samply.Sphere
+    :members:
+
+.. autoclass:: samply.Domain
+    :members:
+
 Space-filling designs
 =====================
 
