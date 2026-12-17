@@ -171,6 +171,162 @@ def _with_normal(ax, points):
     ax.view_init(elev=15, azim=-30)
 
 
+# Distinct colors for the few subspaces of a picture, one each
+# Distinct, bold colors for the few subspaces of a picture, one each, in a
+# fixed order checked for color-vision deficiencies; past eight, subspaces
+# share one color
+SUBSPACE_COLORS = [
+    "#2a78d6",
+    "#eb6834",
+    "#1baf7a",
+    "#eda100",
+    "#e87ba4",
+    "#008300",
+    "#6250d6",
+    "#e34948",
+]
+SUBSPACE_COLOR = "#1c3f66"
+# The ring of shading just outside the unit circle, from and to these radii
+LINE_RING = (1.08, 1.3)
+
+
+def _shade_lines(ax, bases):
+    """Shade a ring just outside the unit circle by the angle from each
+    direction to the nearest of the lines spanned by ``bases``, on the scale
+    of every other circle picture."""
+    angle = np.linspace(-np.pi, np.pi, 4 * SHADING_RESOLUTION + 1)
+    lines = np.arctan2(bases[:, 1, 0], bases[:, 0, 0])
+    # A line is the same at angles a and a + 180 degrees
+    offsets = np.mod(angle[:, None] - lines, np.pi)
+    nearest = np.degrees(np.minimum(offsets, np.pi - offsets).min(axis=1))
+    radii = np.array(LINE_RING)
+    _shade(
+        ax,
+        np.outer(radii, np.cos(angle)),
+        np.outer(radii, np.sin(angle)),
+        np.tile(nearest, (2, 1)),
+        CIRCLE_SCALE,
+        "angle to nearest line (degrees)",
+    )
+
+
+def _lines_with_bases(ax, bases, shade=True):
+    """Draw lines through the origin of the plane, each in its own color,
+    with its basis vector as an arrow and both points where it meets the
+    unit circle as dots, inside a ring shaded by the angle to the nearest
+    line."""
+    if shade:
+        _shade_lines(ax, bases)
+    _circle(ax)
+    colors = SUBSPACE_COLORS if len(bases) <= len(SUBSPACE_COLORS) else [SUBSPACE_COLOR]
+    for i, basis in enumerate(bases):
+        u, color = basis[:, 0], colors[i % len(colors)]
+        ax.plot(*np.outer([-1, 1], u).T, color=color, lw=2, alpha=0.8)
+        ax.annotate(
+            "", xy=u, xytext=(0, 0),
+            arrowprops={"arrowstyle": "-|>", "color": color, "lw": 3, "shrinkA": 0, "shrinkB": 0},
+        )
+        ax.scatter(*np.outer([-1, 1], u).T, s=70, color=color, zorder=3, edgecolor="white", linewidth=1.5)
+    ax.set_xlim(-1.35, 1.35)
+    ax.set_ylim(-1.35, 1.35)
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+
+def _planes_with_bases(ax, bases, arrows=True, alpha=0.25):
+    """Draw planes through the origin of 3-D space as translucent disks, each
+    in its own color, with their basis vectors as arrows."""
+    t = np.linspace(0, 2 * np.pi, 60)
+    r = np.linspace(0, 1, 2)
+    radius, angle = np.meshgrid(r, t)
+    for basis, color in zip(bases, SUBSPACE_COLORS, strict=False):
+        a, b = basis[:, 0], basis[:, 1]
+        disk = radius[..., None] * (np.cos(angle)[..., None] * a + np.sin(angle)[..., None] * b)
+        ax.plot_surface(*np.moveaxis(disk, -1, 0), color=color, alpha=alpha, linewidth=0, shade=False)
+        ax.plot(*(np.cos(t)[:, None] * a + np.sin(t)[:, None] * b).T, color=color, lw=1 if arrows else 2.5)
+        if arrows:
+            for vector in (a, b):
+                ax.quiver(0, 0, 0, *vector, color=color, lw=2, arrow_length_ratio=0.15)
+    _three_d_frame(ax)
+
+
+def _three_d_frame(ax, view=(20, -60)):
+    for set_lim in (ax.set_xlim, ax.set_ylim, ax.set_zlim):
+        set_lim(-1, 1)
+    ax.set_box_aspect((1, 1, 1))
+    ax.set_xticklabels([])
+    ax.set_yticklabels([])
+    ax.set_zticklabels([])
+    ax.view_init(*view)
+
+
+def _arrows_with_normal(ax, directions):
+    """Draw 3-D directions as arrows from the origin, beside the red vector
+    they are orthogonal to, in the plane it is normal to."""
+    _, _, vt = np.linalg.svd(NORMAL[None, :])
+    t = np.linspace(0, 2 * np.pi, 80)
+    ring = np.cos(t)[:, None] * vt[1] + np.sin(t)[:, None] * vt[2]
+    ax.plot(*ring.T, color="0.6", lw=1)
+    ax.plot_trisurf(*np.vstack([[0, 0, 0], ring]).T, color="0.8", alpha=0.2, linewidth=0)
+    for u in directions:
+        ax.quiver(0, 0, 0, *u, color="C0", lw=1.5, arrow_length_ratio=0.12)
+    ax.quiver(0, 0, 0, *NORMAL, color="C3", lw=2.5, arrow_length_ratio=0.15)
+    _three_d_frame(ax, view=(15, -30))
+
+
+def _projections(fig):
+    """One dataset seen through a few random planes."""
+    rng = np.random.default_rng(SEED)
+    # Four tight clusters at random places in 5-D
+    centers = rng.normal(size=(4, 5))
+    labels = np.repeat(np.arange(4), 250)
+    points = centers[labels] + 0.25 * rng.normal(size=(1000, 5))
+    planes = samply.uniform(3, samply.Grassmannian(5, 2), rng=SEED)
+    for i, basis in enumerate(planes):
+        ax = fig.add_subplot(1, 3, i + 1)
+        projected = points @ basis
+        for label in range(4):
+            ax.scatter(*projected[labels == label].T, s=3, color=SUBSPACE_COLORS[label])
+        ax.set_aspect("equal")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_title(f"plane {i + 1}", fontsize="medium")
+
+
+def _closest_angle(bases):
+    """The smallest angle, in degrees, between two of the subspaces: the
+    largest principal angle of the closest pair."""
+    cosines = [
+        np.linalg.svd(a.T @ b, compute_uv=False).min()
+        for i, a in enumerate(bases)
+        for b in bases[i + 1 :]
+    ]
+    return np.degrees(np.arccos(np.clip(max(cosines), -1, 1)))
+
+
+def _subspace_strategies(fig):
+    """Uniform, Poisson disk and CVT on lines of the plane and planes of 3-D
+    space."""
+    strategies = [samply.uniform, samply.poisson_disk, samply.cvt]
+    for j, strategy in enumerate(strategies):
+        ax = fig.add_subplot(2, 3, j + 1)
+        ax.set_aspect("equal")
+        lines = strategy(12, samply.Grassmannian(2, 1), rng=SEED)
+        _lines_with_bases(ax, lines)
+        ax.set_title(
+            f"{strategy.__name__}: 12 lines, closest {_closest_angle(lines):.0f}°",
+            fontsize="medium",
+        )
+        ax = fig.add_subplot(2, 3, j + 4, projection="3d")
+        planes = strategy(6, samply.Grassmannian(3, 2), rng=SEED)
+        _planes_with_bases(ax, planes, arrows=False, alpha=0.06)
+        ax.set_axis_off()
+        ax.set_title(
+            f"{strategy.__name__}: 6 planes, closest {_closest_angle(planes):.0f}°",
+            fontsize="medium",
+        )
+
+
 def _lhs_strata(ax, points, length=0.04):
     """Tick each stratum boundary along the bottom and left of the unit square.
 
@@ -278,6 +434,37 @@ PICTURES = {
             "grid(Box(2), per_axis=8): 64 points on a regular grid over the unit "
             "square. The shading is the distance to the nearest point, on the "
             "same scale as every other picture of the square."
+        ),
+    },
+    "samply.Grassmannian": {
+        "call": lambda f: samply.uniform(6, f(2, 1), rng=SEED),
+        "frame": _lines_with_bases,
+        "caption": (
+            "uniform(6, Grassmannian(2, 1)): six random lines through the origin "
+            "of the plane, each in its own color. A sample is the whole line: the "
+            "arrow is the basis vector returned for it, and both dots where the "
+            "line meets the circle belong to that one sample, since the opposite "
+            "vector spans the same line. The ring's shading is the angle from each "
+            "direction to the nearest line, on one scale for every circle "
+            "picture: dark arcs are gaps between lines."
+        ),
+    },
+    "samply.Ball.orthogonal_to": {
+        "call": lambda f: samply.uniform(400, samply.Ball(3).orthogonal_to(NORMAL), rng=SEED),
+        "frame": _with_normal,
+        "three_d": True,
+        "caption": (
+            "uniform(400, Ball(3).orthogonal_to(v)): points of the unit ball of the "
+            "plane orthogonal to the red vector v, a flat disk."
+        ),
+    },
+    "samply.Sphere.orthogonal_to": {
+        "call": lambda f: samply.cvt(12, samply.Sphere(3).orthogonal_to(NORMAL), rng=SEED),
+        "frame": _arrows_with_normal,
+        "three_d": True,
+        "caption": (
+            "cvt(12, Sphere(3).orthogonal_to(v)): twelve evenly spaced directions "
+            "orthogonal to the red vector v, all in the plane it is normal to."
         ),
     },
     "samply.ball.uniform": {
@@ -677,6 +864,45 @@ HISTOGRAM_NOTE = (
 # Each supporting plot: a function that draws it on the figure, the figure size
 # if not the default, and its caption.
 SUPPORTING = {
+    "samply.Grassmannian": [
+        {
+        "draw": lambda fig: _planes_with_bases(
+            fig.add_subplot(projection="3d"),
+            samply.uniform(4, samply.Grassmannian(3, 2), rng=SEED),
+        ),
+        "figsize": (5, 5),
+        "caption": (
+            "uniform(4, Grassmannian(3, 2)): four random planes through the origin "
+            "of 3-D space, each a translucent disk with its two returned basis "
+            "vectors as arrows. Rotating the arrows within their plane gives the "
+            "same sample: only the plane matters."
+        ),
+    },
+        {
+        "draw": _projections,
+        "figsize": (10, 3.6),
+        "caption": (
+            "What subspaces are for: one 5-D dataset of four clusters, projected "
+            "onto three random planes from uniform(3, Grassmannian(5, 2)). Each "
+            "plane gives a different view of the same points: clusters that "
+            "overlap in one view separate in another."
+        ),
+    },
+        {
+        "draw": _subspace_strategies,
+        "figsize": (11, 7.6),
+        "caption": (
+            "uniform, poisson_disk and cvt on 12 lines of the plane (top) and 6 "
+            "planes of 3-D space (bottom), each titled with the angle between its "
+            "closest pair, and ringed by the angle to the nearest line, on one "
+            "scale for every circle picture: dark arcs are gaps. Random subspaces bunch up; Poisson disk sample "
+            "elimination keeps them apart, and a CVT spreads them nearly as far "
+            "apart as possible: at best, 12 lines are 15 degrees apart and 6 "
+            "planes 63 degrees apart, their normals pointing to the corners of an "
+            "icosahedron."
+        ),
+        },
+    ],
     "samply.lhs": {
         "draw": lambda fig: _lhs_projections(
             fig, lambda n, d: samply.lhs(n, samply.Box(d), rng=SEED)
@@ -784,10 +1010,30 @@ SUPPORTING = {
 }
 
 
+def _resolve(name):
+    """The object with the fully qualified ``name``, such as a function, a
+    class or a method."""
+    parts = name.split(".")
+    for split in range(len(parts), 0, -1):
+        try:
+            obj = importlib.import_module(".".join(parts[:split]))
+        except ModuleNotFoundError:
+            continue
+        for part in parts[split:]:
+            obj = getattr(obj, part)
+        return obj
+    raise ImportError(name)
+
+
+def _supporting(name):
+    """The supporting plots for ``name``, as a list."""
+    entries = SUPPORTING.get(name, [])
+    return entries if isinstance(entries, list) else [entries]
+
+
 def draw(name):
     """Draw the picture for the sampler with the fully qualified ``name``."""
-    module_name, _, func_name = name.rpartition(".")
-    func = getattr(importlib.import_module(module_name), func_name)
+    func = _resolve(name)
     picture = PICTURES[name]
     if "panels" in picture:
         _draw_panels(func, picture["panels"])
@@ -821,9 +1067,10 @@ def _draw_panels(strategy, panels):
     fig.tight_layout()
 
 
-def draw_supporting(name):
-    """Draw the supporting plot for the sampler with the fully qualified ``name``."""
-    supporting = SUPPORTING[name]
+def draw_supporting(name, index=0):
+    """Draw the ``index``-th supporting plot for the sampler with the fully
+    qualified ``name``."""
+    supporting = _supporting(name)[index]
     np.random.seed(SEED)
     fig = plt.figure(figsize=supporting.get("figsize", (6, 4)))
     supporting["draw"](fig)
@@ -832,14 +1079,19 @@ def draw_supporting(name):
 
 def add_picture(app, what, name, obj, options, lines):
     """Append a plot of the sampler to its docstring."""
-    if what != "function" or not name.startswith("samply.") or name in NOT_SAMPLERS:
+    if what not in ("function", "class", "method") or not name.startswith("samply."):
+        return
+    if name in NOT_SAMPLERS:
         return
     # autodoc also reads imported members, which get their picture (if any)
     # where they are defined.
-    if obj.__module__ != name.rpartition(".")[0] and name.count(".") > 1:
-        return
+    if what == "function" and obj.__module__ != name.rpartition(".")[0]:
+        if name.count(".") > 1:
+            return
     if name not in PICTURES:
-        logger.warning("samply sampler %s has no picture in the docs", name)
+        # Every sampler has a picture; classes and methods may
+        if what == "function":
+            logger.warning("samply sampler %s has no picture in the docs", name)
         return
     picture = PICTURES[name]
     lines.extend(
@@ -853,14 +1105,14 @@ def add_picture(app, what, name, obj, options, lines):
             "",
         ]
     )
-    if name in SUPPORTING:
+    for index, supporting in enumerate(_supporting(name)):
         lines.extend(
             [
                 ".. plot::",
-                f"   :caption: {SUPPORTING[name]['caption']}",
+                f"   :caption: {supporting['caption']}",
                 "",
                 "   from sampler_pictures import draw_supporting",
-                f"   draw_supporting({name!r})",
+                f"   draw_supporting({name!r}, {index})",
                 "",
             ]
         )

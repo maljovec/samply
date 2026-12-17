@@ -21,12 +21,19 @@ wide, at a fixed seed, with thresholds strict enough that random points pass
 every one of the many checks. A sampler with the wrong distribution fails by
 many orders of magnitude at these sample sizes.
 
+On the Grassmannian of k-planes of d-space, the squared length ``|B^T u|^2``
+of a unit vector's projection onto a uniform subspace with basis ``B`` is
+Beta distributed with parameters ``k / 2`` and ``(d - k) / 2``, and the mean
+projection matrix is ``k / d`` times the identity. A ball or the directions
+orthogonal to a vector are checked in the coordinates of their hyperplane,
+against the laws one dimension down.
+
 Strategies whose points are each exactly uniform (:func:`samply.uniform`, and
 the hypercube strategies carried in by ``from_cube``) are checked everywhere.
 Strategies that space points out (:func:`samply.poisson_disk` and
 :func:`samply.cvt`) treat a boundary differently from the interior, so they
 are only checked on domains with no boundary, where symmetry makes every
-point uniform: the sphere and the periodic box.
+point uniform: the sphere, the periodic box and the Grassmannian.
 """
 
 import numpy as np
@@ -35,7 +42,7 @@ from scipy import special, stats
 
 import samply
 from samply import domains
-from samply.domains import Ball, Box, Sphere
+from samply.domains import Ball, Box, Grassmannian, Sphere
 
 DIMENSIONS = [2, 5, 10, 20, 50]
 COUNT = 2**14
@@ -46,6 +53,10 @@ P_MIN = 1e-6
 # How many standard errors a mean or covariance may be off
 SIGMAS = 6
 RANDOM_DIRECTIONS = 5
+
+SUBSPACES = [(2, 1), (5, 2), (10, 3), (20, 5), (50, 10)]
+# Spacing subspaces compares projection matrices, d^2 numbers each
+SPACED_SUBSPACES = [(2, 1), (3, 2), (5, 2), (10, 3)]
 
 EXACT = [samply.uniform, samply.lhs, samply.halton, samply.sobol]
 SPACED = [samply.poisson_disk, samply.cvt]
@@ -144,6 +155,55 @@ def test_spaced_strategies_are_uniform_in_a_periodic_box(strategy, dimension):
     _check_box(strategy(SPACED_COUNT, Box(dimension, periodic=True), rng=0))
 
 
+def _check_subspaces(bases):
+    count, d, k = bases.shape
+    np.testing.assert_allclose(
+        bases.swapaxes(1, 2) @ bases,
+        np.broadcast_to(np.eye(k), (count, k, k)),
+        atol=1e-10,
+    )
+    law = stats.beta(k / 2, (d - k) / 2)
+    for u in _directions(d):
+        lengths = np.sum((bases.swapaxes(1, 2) @ u) ** 2, axis=1)
+        pvalue = stats.kstest(lengths, law.cdf).pvalue
+        assert pvalue > P_MIN, f"projection of {u} has p = {pvalue:.1e}"
+    # Each entry of a uniform subspace's projection matrix P has mean k / d on
+    # the diagonal and 0 off it, with these variances
+    mean = np.einsum("nik,njk->ij", bases, bases) / count
+    diagonal = 2 * k * (d - k) / (d**2 * (d + 2))
+    off = k * (d - k) / (d * (d - 1) * (d + 2)) if d > 1 else 0
+    errors = np.full((d, d), np.sqrt(off / count))
+    np.fill_diagonal(errors, np.sqrt(diagonal / count))
+    deviations = np.abs(mean - k / d * np.eye(d)) / np.where(errors > 0, errors, 1)
+    assert deviations.max() < SIGMAS, f"mean projection is {deviations.max():.1f} off"
+
+
+@pytest.mark.parametrize(("dimension", "rank"), SUBSPACES)
+def test_uniform_subspaces_are_uniform(dimension, rank):
+    _check_subspaces(samply.uniform(COUNT, Grassmannian(dimension, rank), rng=0))
+
+
+@pytest.mark.parametrize(("dimension", "rank"), SPACED_SUBSPACES)
+@pytest.mark.parametrize("strategy", SPACED)
+def test_spaced_subspaces_are_uniform(strategy, dimension, rank):
+    _check_subspaces(strategy(SPACED_COUNT, Grassmannian(dimension, rank), rng=0))
+
+
+@pytest.mark.parametrize("dimension", [3, 10, 50])
+@pytest.mark.parametrize("strategy", EXACT)
+def test_exact_strategies_are_uniform_orthogonal_to_a_vector(strategy, dimension):
+    v = np.random.default_rng(dimension).normal(size=dimension)
+    for check, domain in [
+        (_check_ball, Ball(dimension)),
+        (_check_sphere, Sphere(dimension)),
+    ]:
+        restricted = domain.orthogonal_to(v)
+        points = strategy(COUNT, restricted, rng=0)
+        np.testing.assert_allclose(points @ v, 0, atol=1e-10)
+        # In the hyperplane's own coordinates, the laws one dimension down
+        check(points @ restricted.matrix)
+
+
 # The checks must be strong enough to catch the mistakes they are for: a
 # planted bug in the map from the hypercube, or a small distortion of one axis
 
@@ -206,3 +266,13 @@ def test_checks_catch_one_coordinate_bent():
     points[:, 7] **= 1.1
     with pytest.raises(AssertionError):
         _check_box(points)
+
+
+def test_checks_catch_subspaces_leaning_toward_an_axis():
+    # Spanning normal vectors stretched by 5% along one axis leans every
+    # subspace toward it
+    gaussian = np.random.default_rng(1).normal(size=(COUNT, 10, 3))
+    gaussian[:, 0] *= 1.05
+    leaning = np.linalg.qr(gaussian)[0]
+    with pytest.raises(AssertionError):
+        _check_subspaces(leaning)

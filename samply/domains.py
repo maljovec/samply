@@ -34,6 +34,10 @@ class Domain(Protocol):
         The length after which coordinates wrap around, for a domain whose
         opposite faces meet, or ``None``.
 
+    Points are rows of coordinates, except on a :class:`Grassmannian`, whose
+    points are subspaces, each an orthonormal basis of shape
+    ``(dimension, rank)``.
+
     A domain may also have ``from_cube(points)``, which carries points of the
     unit hypercube with one coordinate per intrinsic dimension into the
     domain, so that uniform points become uniform points. Strategies that
@@ -132,6 +136,13 @@ class Box:
         """The box is the hypercube, so ``points`` stay where they are."""
         return np.asarray(points, dtype=float)
 
+    def transform(
+        self, matrix: npt.ArrayLike, offset: npt.ArrayLike | None = None
+    ) -> "Transformed":
+        """The box carried by ``x -> matrix @ x + offset``: a box of any size
+        and position, or a parallelepiped. See :class:`Transformed`."""
+        return Transformed(self, matrix, offset)
+
 
 @dataclass(frozen=True)
 class Ball:
@@ -203,6 +214,26 @@ class Ball:
             return 2 * points - 1
         radii = points[:, :1] ** (1 / self.dimension)
         return radii * _direction_from_cube(points[:, 1:], self.dimension)
+
+    def orthogonal_to(self, vector: npt.ArrayLike) -> "Transformed":
+        """The ball of the hyperplane through the center that ``vector`` is
+        normal to: a disk in three dimensions.
+
+        Raises
+        ------
+        ValueError
+            If ``vector`` is zero, has the wrong length, or the ball is
+            one-dimensional.
+        """
+        basis = _orthogonal_basis(vector, self.dimension)
+        return Transformed(Ball(self.dimension - 1), basis)
+
+    def transform(
+        self, matrix: npt.ArrayLike, offset: npt.ArrayLike | None = None
+    ) -> "Transformed":
+        """The ball carried by ``x -> matrix @ x + offset``: an ellipsoid, or a
+        ball of any size and position. See :class:`Transformed`."""
+        return Transformed(self, matrix, offset)
 
 
 @dataclass(frozen=True)
@@ -294,6 +325,28 @@ class Sphere:
             raise ValueError("Sphere(1) has only two directions, and no from_cube.")
         return _direction_from_cube(np.asarray(points, dtype=float), self.dimension)
 
+    def orthogonal_to(self, vector: npt.ArrayLike) -> "Transformed":
+        """The directions orthogonal to ``vector``: a circle in three
+        dimensions, and two opposite directions in two.
+
+        Raises
+        ------
+        ValueError
+            If ``vector`` is zero, has the wrong length, or the sphere is
+            one-dimensional.
+        """
+        basis = _orthogonal_basis(vector, self.dimension)
+        return Transformed(Sphere(self.dimension - 1), basis)
+
+    def transform(
+        self, matrix: npt.ArrayLike, offset: npt.ArrayLike | None = None
+    ) -> "Transformed":
+        """The sphere carried by ``x -> matrix @ x + offset``, for a matrix
+        that keeps angles: a rotation, a reflection or a uniform scaling. Any
+        other map would crowd the points of a uniform sample where it squeezes
+        the sphere. See :class:`Transformed`."""
+        return Transformed(self, matrix, offset)
+
 
 def _direction_from_cube(
     points: npt.NDArray[np.float64], dimension: int
@@ -314,3 +367,238 @@ def _direction_from_cube(
     direction[:, -2] = scale * np.cos(angle)
     direction[:, -1] = scale * np.sin(angle)
     return direction
+
+
+def _orthogonal_basis(vector: npt.ArrayLike, dimension: int) -> npt.NDArray[np.float64]:
+    """An orthonormal basis, as columns, of the hyperplane ``vector`` is
+    normal to."""
+    vector = np.asarray(vector, dtype=float)
+    if vector.shape != (dimension,):
+        raise ValueError(f"vector must have {dimension} coordinates.")
+    if dimension < 2:
+        raise ValueError("A one-dimensional domain has nothing orthogonal to a vector.")
+    if not np.any(vector):
+        raise ValueError("A zero vector is not normal to any hyperplane.")
+    # The right singular vectors after the first span the vector's complement
+    return np.linalg.svd(vector[None, :])[2][1:].T
+
+
+class Transformed:
+    """A domain carried by a linear map, ``x -> matrix @ x + offset``.
+
+    ``domain.transform(matrix, offset)`` and ``domain.orthogonal_to(vector)``
+    build these. The map must be one to one, so ``matrix`` has at least as
+    many rows as the domain has coordinates: a square matrix stretches or
+    rotates the domain, and a taller one carries it into more dimensions,
+    such as a disk into a plane of three-dimensional space.
+
+    A linear map keeps uniform points uniform in a flat domain, such as a
+    box or a ball, whatever the map. On a curved one, such as a sphere, it
+    does so only if it keeps angles (a rotation, a reflection or a uniform
+    scaling), so other maps are refused. Distance is straight-line distance
+    after the map, and the volume is the domain's, scaled by the map.
+
+    Parameters
+    ----------
+    domain : Box, Ball or Sphere
+        The domain to carry, or another transformed one.
+    matrix : array_like
+        A ``(dimension, domain.dimension)`` matrix of full column rank.
+    offset : array_like, optional
+        Where the domain's origin goes; defaults to the origin.
+
+    Raises
+    ------
+    ValueError
+        If the map is not one to one, does not keep the angles of a curved
+        domain, the shapes do not match, or the domain is periodic.
+    """
+
+    def __init__(
+        self,
+        domain: "Box | Ball | Sphere | Transformed",
+        matrix: npt.ArrayLike,
+        offset: npt.ArrayLike | None = None,
+    ):
+        matrix = np.asarray(matrix, dtype=float)
+        if isinstance(domain, Transformed):
+            # Carry the original domain by the composed map
+            offset = matrix @ domain.offset + (0 if offset is None else offset)
+            matrix = matrix @ domain.matrix
+            domain = domain.domain
+        if domain.period is not None:
+            raise ValueError("A periodic box cannot be transformed.")
+        if matrix.ndim != 2 or matrix.shape[1] != domain.dimension:
+            raise ValueError(
+                f"matrix must have {domain.dimension} columns, one per coordinate "
+                f"of {domain!r}."
+            )
+        if np.linalg.matrix_rank(matrix) < domain.dimension:
+            raise ValueError("matrix must be one to one, with full column rank.")
+        offset = np.zeros(len(matrix)) if offset is None else np.asarray(offset, float)
+        if offset.shape != (len(matrix),):
+            raise ValueError(f"offset must have {len(matrix)} coordinates.")
+        gram = matrix.T @ matrix
+        if domain.manifold_dimension == domain.dimension:
+            self._scale = float(np.sqrt(np.linalg.det(gram)))
+        else:
+            factor = gram[0, 0]
+            if not np.allclose(
+                gram, factor * np.eye(len(gram)), rtol=1e-9, atol=1e-12 * factor
+            ):
+                raise ValueError(
+                    f"{type(domain).__name__} can only be carried by a map that keeps "
+                    "angles: a rotation, a reflection or a uniform scaling."
+                )
+            self._scale = float(np.sqrt(factor) ** domain.manifold_dimension)
+        self.domain = domain
+        self.matrix = matrix
+        self.offset = offset
+        self._inverse = np.linalg.pinv(matrix)
+
+    def __repr__(self) -> str:
+        return (
+            f"Transformed({self.domain!r}, matrix={self.matrix.tolist()}, "
+            f"offset={self.offset.tolist()})"
+        )
+
+    @property
+    def dimension(self) -> int:
+        return len(self.matrix)
+
+    @property
+    def manifold_dimension(self) -> int:
+        return self.domain.manifold_dimension
+
+    @property
+    def volume(self) -> float:
+        return self.domain.volume * self._scale
+
+    @property
+    def period(self) -> float | None:
+        return None
+
+    def _carry(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        return points @ self.matrix.T + self.offset
+
+    def uniform(self, count: int, rng: np.random.Generator) -> npt.NDArray[np.float64]:
+        return self._carry(self.domain.uniform(count, rng))
+
+    def embed(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        return np.asarray(points, dtype=float)
+
+    def project(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Carry ``points`` back, project them into the domain, and carry them
+        forward again: the nearest points when the map keeps angles, and
+        points of the transformed domain in any case."""
+        back = (np.asarray(points, dtype=float) - self.offset) @ self._inverse.T
+        return self._carry(self.domain.project(back))
+
+    @property
+    def from_cube(self):
+        """The domain's ``from_cube``, carried by the map; a transformed domain
+        has one only if the original does."""
+        if not hasattr(self.domain, "from_cube"):
+            raise AttributeError(f"{self.domain!r} has no from_cube")
+        return lambda points: self._carry(self.domain.from_cube(points))
+
+    def transform(
+        self, matrix: npt.ArrayLike, offset: npt.ArrayLike | None = None
+    ) -> "Transformed":
+        """Carry the transformed domain by another map."""
+        return Transformed(self, matrix, offset)
+
+
+def _sphere_area(m: int) -> float:
+    """The area of the unit sphere of dimension ``m``, in ``m + 1``
+    dimensions."""
+    return 2 * math.pi ** ((m + 1) / 2) / math.gamma((m + 1) / 2)
+
+
+@dataclass(frozen=True)
+class Grassmannian:
+    """The subspaces: every ``rank``-dimensional subspace through the origin
+    of ``dimension``-dimensional space.
+
+    Each point is a subspace, returned as an orthonormal basis: an array of
+    shape ``(dimension, rank)`` whose columns span it. Which basis is
+    arbitrary, since rotating or reflecting it within the subspace gives the
+    same subspace. The lines through the origin of the plane, for example, are
+    ``Grassmannian(2, 1)``, and each line is one unit vector along it; its
+    negative is the same line.
+
+    Distance is the chordal distance, ``sqrt(sum(sin(theta) ** 2))`` over the
+    principal angles ``theta`` between two subspaces, which compares whole
+    subspaces rather than their bases. ``embed`` gives it as straight-line
+    distance, by sending each subspace to its projection matrix (scaled by
+    ``1 / sqrt(2)`` and flattened), so the strategies that space points apart
+    space subspaces apart too.
+
+    Parameters
+    ----------
+    dimension : int
+        The dimension of the space the subspaces lie in, at least 1.
+    rank : int
+        The dimension of each subspace, from 1 to ``dimension``.
+
+    Raises
+    ------
+    ValueError
+        If ``dimension`` is less than 1 or ``rank`` is not from 1 to
+        ``dimension``.
+    """
+
+    dimension: int
+    rank: int
+
+    def __post_init__(self):
+        _check_dimension(self.dimension)
+        if isinstance(self.rank, bool):
+            raise TypeError("rank must be an integer.")
+        if not 1 <= operator.index(self.rank) <= self.dimension:
+            raise ValueError("rank must be from 1 to dimension.")
+
+    @property
+    def manifold_dimension(self) -> int:
+        return self.rank * (self.dimension - self.rank)
+
+    @property
+    def volume(self) -> float:
+        """The volume under the distance for which nearby subspaces are as far
+        apart as their principal angles: the volume of the orthonormal bases,
+        divided by that of the bases of one subspace. For lines, half the
+        sphere's area."""
+        d, k = self.dimension, self.rank
+        bases = math.prod(_sphere_area(i - 1) for i in range(d - k + 1, d + 1))
+        rotations = math.prod(_sphere_area(i - 1) for i in range(1, k + 1))
+        return bases / rotations
+
+    @property
+    def period(self) -> float | None:
+        return None
+
+    def uniform(self, count: int, rng: np.random.Generator) -> npt.NDArray[np.float64]:
+        """Draw uniform subspaces: the span of ``rank`` normally distributed
+        vectors, orthonormalized by a QR factorization."""
+        gaussian = rng.normal(size=(count, self.dimension, self.rank))
+        bases, triangles = np.linalg.qr(gaussian)
+        # Fix each column's sign, which QR leaves to rounding
+        signs = np.sign(np.diagonal(triangles, axis1=1, axis2=2))
+        return bases * np.where(signs == 0, 1.0, signs)[:, None, :]
+
+    def embed(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Each subspace's projection matrix, divided by ``sqrt(2)`` and
+        flattened."""
+        bases = np.asarray(points, dtype=float)
+        projections = bases @ bases.swapaxes(-1, -2)
+        return projections.reshape(len(bases), -1) / np.sqrt(2)
+
+    def project(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """The nearest subspaces to embedded points: each spanned by the top
+        ``rank`` eigenvectors of the symmetric matrix the point unflattens
+        to."""
+        d = self.dimension
+        matrices = np.asarray(points, dtype=float).reshape(-1, d, d)
+        matrices = (matrices + matrices.swapaxes(-1, -2)) / 2
+        _, vectors = np.linalg.eigh(matrices)
+        return vectors[..., ::-1][..., : self.rank].copy()

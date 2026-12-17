@@ -5,7 +5,7 @@ import pytest
 from scipy import stats
 
 import samply
-from samply.domains import Ball, Box, Domain, Sphere
+from samply.domains import Ball, Box, Domain, Grassmannian, Sphere, Transformed
 
 DOMAINS = [
     Box(1),
@@ -22,6 +22,8 @@ DOMAINS = [
 _box: Domain = Box(1)
 _ball: Domain = Ball(1)
 _sphere: Domain = Sphere(1)
+_grassmannian: Domain = Grassmannian(3, 1)
+_transformed: Domain = Ball(3).orthogonal_to([1, 0, 0])
 
 
 @pytest.mark.parametrize("domain", DOMAINS, ids=repr)
@@ -244,3 +246,231 @@ def test_circle_from_cube_is_the_angle():
 def test_one_dimensional_sphere_has_no_from_cube():
     with pytest.raises(ValueError):
         Sphere(1).from_cube(np.empty((3, 0)))
+
+
+# The Grassmannian
+
+
+@pytest.mark.parametrize(
+    "domain", [Grassmannian(2, 1), Grassmannian(4, 2), Grassmannian(3, 3)], ids=repr
+)
+def test_grassmannian_follows_the_contract(domain):
+    assert isinstance(domain, Domain)
+
+
+@pytest.mark.parametrize(("dimension", "rank"), [(3, 0), (3, 4), (0, 1)])
+def test_grassmannian_rejects_ranks_outside_its_dimension(dimension, rank):
+    with pytest.raises(ValueError):
+        Grassmannian(dimension, rank)
+
+
+def test_grassmannian_rejects_a_boolean_rank():
+    with pytest.raises(TypeError):
+        Grassmannian(3, True)
+
+
+@pytest.mark.parametrize(
+    ("domain", "manifold_dimension", "volume"),
+    [
+        # Lines through the origin: half the circle, half the sphere
+        (Grassmannian(2, 1), 1, math.pi),
+        (Grassmannian(3, 1), 2, 2 * math.pi),
+        # A plane of 3-D is its normal line
+        (Grassmannian(3, 2), 2, 2 * math.pi),
+        (Grassmannian(3, 3), 0, 1.0),
+    ],
+    ids=repr,
+)
+def test_grassmannian_dimensions_and_volumes(domain, manifold_dimension, volume):
+    assert domain.manifold_dimension == manifold_dimension
+    assert domain.volume == pytest.approx(volume)
+    assert domain.period is None
+
+
+@pytest.mark.parametrize(("dimension", "rank"), [(5, 2), (7, 3)])
+def test_grassmannian_volume_matches_its_complement(dimension, rank):
+    # A subspace and its orthogonal complement determine each other
+    assert Grassmannian(dimension, rank).volume == pytest.approx(
+        Grassmannian(dimension, dimension - rank).volume
+    )
+
+
+@pytest.mark.parametrize(("dimension", "rank"), [(2, 1), (5, 2), (6, 6)])
+def test_grassmannian_points_are_orthonormal_bases(dimension, rank):
+    bases = Grassmannian(dimension, rank).uniform(50, np.random.default_rng(0))
+    assert bases.shape == (50, dimension, rank)
+    np.testing.assert_allclose(
+        bases.swapaxes(1, 2) @ bases,
+        np.broadcast_to(np.eye(rank), (50, rank, rank)),
+        atol=1e-12,
+    )
+
+
+def test_grassmannian_uniform_projections_follow_their_law():
+    # The squared length of a unit vector's projection onto a uniform random
+    # k-plane of d-space is Beta(k / 2, (d - k) / 2)
+    d, k = 6, 2
+    bases = Grassmannian(d, k).uniform(4000, np.random.default_rng(1))
+    for u in np.eye(d):
+        lengths = np.sum((bases.swapaxes(1, 2) @ u) ** 2, axis=1)
+        assert stats.kstest(lengths, stats.beta(k / 2, (d - k) / 2).cdf).pvalue > 0.001
+
+
+def test_grassmannian_embedding_gives_the_chordal_distance():
+    domain = Grassmannian(4, 2)
+    a, b = domain.uniform(2, np.random.default_rng(2))
+    angles = np.arccos(np.clip(np.linalg.svd(a.T @ b, compute_uv=False), -1, 1))
+    first, second = domain.embed([a, b])
+    assert np.linalg.norm(first - second) == pytest.approx(
+        np.sqrt(np.sum(np.sin(angles) ** 2))
+    )
+
+
+def test_grassmannian_embedding_ignores_the_choice_of_basis():
+    domain = Grassmannian(3, 2)
+    basis = domain.uniform(1, np.random.default_rng(3))[0]
+    rotation = np.array([[0.6, -0.8], [0.8, 0.6]])
+    flipped = basis @ rotation * [1, -1]
+    np.testing.assert_allclose(domain.embed([flipped]), domain.embed([basis]))
+
+
+def test_grassmannian_project_recovers_a_subspace():
+    domain = Grassmannian(5, 2)
+    bases = domain.uniform(10, np.random.default_rng(4))
+    embedded = domain.embed(bases)
+    np.testing.assert_allclose(
+        domain.embed(domain.project(embedded)), embedded, atol=1e-12
+    )
+
+
+def test_grassmannian_project_finds_the_nearest_subspace():
+    # Averaging the projections onto two lines at a small angle gives the
+    # line halfway between them
+    domain = Grassmannian(2, 1)
+    lines = np.array([[[1.0], [0.0]], [[np.cos(0.2)], [np.sin(0.2)]]])
+    middle = domain.project(domain.embed(lines).mean(axis=0, keepdims=True))[0]
+    assert abs(middle[1, 0] / middle[0, 0]) == pytest.approx(np.tan(0.1))
+
+
+# Domains built by orthogonal_to and transform
+
+
+def test_ball_orthogonal_to_is_the_ball_of_a_hyperplane():
+    v = np.array([1.0, 2.0, 2.0])
+    domain = Ball(3).orthogonal_to(v)
+    points = domain.uniform(500, np.random.default_rng(5))
+    assert points.shape == (500, 3)
+    np.testing.assert_allclose(points @ v, 0, atol=1e-12)
+    assert np.all(np.linalg.norm(points, axis=1) <= 1 + 1e-12)
+    assert domain.manifold_dimension == 2
+    assert domain.volume == pytest.approx(math.pi)
+    assert domain.period is None
+
+
+def test_sphere_orthogonal_to_is_the_directions_of_a_hyperplane():
+    v = np.array([0.0, 0.0, 3.0])
+    domain = Sphere(3).orthogonal_to(v)
+    points = domain.uniform(200, np.random.default_rng(6))
+    np.testing.assert_allclose(points @ v, 0, atol=1e-12)
+    np.testing.assert_allclose(np.linalg.norm(points, axis=1), 1)
+    assert domain.volume == pytest.approx(2 * math.pi)
+
+
+def test_directions_orthogonal_to_a_vector_in_two_dimensions_are_two():
+    points = Sphere(2).orthogonal_to([1.0, 1.0]).uniform(100, np.random.default_rng(7))
+    np.testing.assert_allclose(np.abs(points), np.sqrt(0.5))
+    np.testing.assert_allclose(points.sum(axis=1), 0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("domain", "vector"),
+    [(Ball(3), [0, 0, 0]), (Ball(3), [1, 0]), (Ball(1), [1]), (Sphere(1), [1])],
+    ids=repr,
+)
+def test_orthogonal_to_rejects_bad_vectors(domain, vector):
+    with pytest.raises(ValueError):
+        domain.orthogonal_to(vector)
+
+
+def test_project_into_an_orthogonal_ball_drops_the_normal_part():
+    domain = Ball(3).orthogonal_to([0, 0, 1])
+    np.testing.assert_allclose(
+        domain.project([[0.3, 0.4, 5.0], [3.0, 4.0, 0.0]]),
+        [[0.3, 0.4, 0], [0.6, 0.8, 0]],
+    )
+
+
+def test_transform_stretches_and_moves_a_ball():
+    domain = Ball(2).transform([[2.0, 0.0], [0.0, 0.5]], [1.0, -1.0])
+    points = domain.uniform(2000, np.random.default_rng(8))
+    # An ellipse with semi-axes 2 and 1/2 around (1, -1)
+    scaled = (points - [1.0, -1.0]) / [2.0, 0.5]
+    assert np.all(np.linalg.norm(scaled, axis=1) <= 1 + 1e-12)
+    assert domain.volume == pytest.approx(math.pi)
+    np.testing.assert_allclose(points.mean(axis=0), [1.0, -1.0], atol=0.05)
+
+
+def test_transform_gives_a_box_of_any_size():
+    domain = Box(2).transform(np.diag([3.0, 2.0]), [-1.0, 0.0])
+    points = domain.uniform(1000, np.random.default_rng(9))
+    assert np.all((points >= [-1, 0]) & (points <= [2, 2]))
+    assert domain.volume == pytest.approx(6.0)
+    np.testing.assert_allclose(domain.project([[5.0, -1.0]]), [[2.0, 0.0]])
+
+
+def test_transform_scales_a_sphere_by_its_surface():
+    domain = Sphere(3).transform(2 * np.eye(3))
+    assert domain.volume == pytest.approx(4 * 4 * math.pi)
+    points = domain.uniform(100, np.random.default_rng(10))
+    np.testing.assert_allclose(np.linalg.norm(points, axis=1), 2)
+
+
+def test_transform_composes():
+    domain = (
+        Ball(2)
+        .orthogonal_to([1.0, 0.0])
+        .transform([[2.0, 0.0], [0.0, 2.0]], [1.0, 1.0])
+    )
+    assert isinstance(domain.domain, Ball) and domain.domain.dimension == 1
+    points = domain.uniform(100, np.random.default_rng(11))
+    np.testing.assert_allclose(points[:, 0], 1.0)
+    assert np.all(np.abs(points[:, 1] - 1) <= 2 + 1e-12)
+    assert domain.volume == pytest.approx(4.0)
+
+
+@pytest.mark.parametrize(
+    ("domain", "matrix", "offset"),
+    [
+        (Sphere(2), [[2.0, 0.0], [0.0, 1.0]], None),
+        (Ball(2), [[1.0, 2.0], [2.0, 4.0]], None),
+        (Ball(2), [[1.0, 0.0, 0.0]], None),
+        (Ball(2), np.eye(2), [1.0, 2.0, 3.0]),
+        (Box(2, periodic=True), np.eye(2), None),
+    ],
+    ids=["stretched sphere", "singular", "wrong shape", "wrong offset", "periodic"],
+)
+def test_transform_rejects_maps_it_cannot_carry(domain, matrix, offset):
+    with pytest.raises(ValueError):
+        domain.transform(matrix, offset)
+
+
+def test_transformed_domains_carry_from_cube():
+    domain = Ball(2).transform(np.diag([2.0, 1.0]))
+    cube = np.random.default_rng(12).random((5, 2))
+    np.testing.assert_allclose(domain.from_cube(cube), Ball(2).from_cube(cube) * [2, 1])
+
+
+def test_transformed_domains_lack_from_cube_without_the_original():
+    class Segment:
+        dimension = manifold_dimension = 1
+        volume = 1.0
+        period = None
+
+    domain = Transformed(Segment(), [[2.0]])  # ty: ignore[invalid-argument-type]
+    assert not hasattr(domain, "from_cube")
+
+
+def test_transformed_domains_show_their_map():
+    assert repr(Ball(1).transform([[2.0]])) == (
+        "Transformed(Ball(dimension=1), matrix=[[2.0]], offset=[0.0])"
+    )
