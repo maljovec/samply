@@ -206,3 +206,41 @@ def test_uniform_works_on_a_domain_defined_outside_samply():
 
 def test_periodic_box_project_stays_below_one():
     assert Box(1, periodic=True).project([[-1e-17]])[0, 0] < 1.0
+
+
+@pytest.mark.parametrize("dimension", [1, 3])
+def test_box_from_cube_keeps_points(dimension):
+    points = np.random.default_rng(7).random((5, dimension))
+    np.testing.assert_array_equal(Box(dimension).from_cube(points), points)
+
+
+@pytest.mark.parametrize("dimension", [1, 2, 3, 10])
+def test_ball_from_cube_keeps_volume(dimension):
+    cube = np.random.default_rng(8).random((4000, dimension))
+    points = Ball(dimension).from_cube(cube)
+    radii = np.linalg.norm(points, axis=1)
+    assert np.all(radii <= 1)
+    assert stats.kstest(radii**dimension, "uniform").pvalue > 0.001
+    np.testing.assert_allclose(points.mean(axis=0), 0, atol=0.06)
+
+
+@pytest.mark.parametrize("dimension", [2, 3, 10])
+def test_sphere_from_cube_keeps_area(dimension):
+    cube = np.random.default_rng(9).random((4000, dimension - 1))
+    points = Sphere(dimension).from_cube(cube)
+    np.testing.assert_allclose(np.linalg.norm(points, axis=1), 1)
+    np.testing.assert_allclose(points.mean(axis=0), 0, atol=0.06)
+    np.testing.assert_allclose((points**2).mean(axis=0), 1 / dimension, atol=0.03)
+
+
+def test_circle_from_cube_is_the_angle():
+    np.testing.assert_allclose(
+        Sphere(2).from_cube([[0.0], [0.25], [0.5]]),
+        [[1, 0], [0, 1], [-1, 0]],
+        atol=1e-12,
+    )
+
+
+def test_one_dimensional_sphere_has_no_from_cube():
+    with pytest.raises(ValueError):
+        Sphere(1).from_cube(np.empty((3, 0)))

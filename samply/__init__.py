@@ -3,7 +3,16 @@ import importlib.metadata
 from . import ball, directional, domains, hypercube, shape, strategies, subspace
 from .domains import Ball, Box, Domain, Sphere
 from .nullspace import nullspace
-from .strategies import cvt, poisson_disk, uniform
+from .strategies import (
+    cvt,
+    grid,
+    halton,
+    latinized_cvt,
+    lhs,
+    poisson_disk,
+    sobol,
+    uniform,
+)
 
 __all__ = [
     "Ball",
@@ -11,7 +20,12 @@ __all__ = [
     "Domain",
     "Sphere",
     "cvt",
+    "grid",
+    "halton",
+    "latinized_cvt",
+    "lhs",
     "poisson_disk",
+    "sobol",
     "uniform",
     "ball",
     "directional",

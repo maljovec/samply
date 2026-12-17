@@ -12,9 +12,10 @@ import operator
 import numpy as np
 import numpy.typing as npt
 from scipy.spatial import KDTree
+from scipy.stats import qmc
 
 from samply import _poisson_disk
-from samply.domains import Domain
+from samply.domains import Box, Domain
 
 logger = logging.getLogger(__name__)
 
@@ -294,3 +295,275 @@ def cvt(
             logger.debug("Converged at %d err = %g", i, np.sqrt(np.max(moves)))
             break
     return points
+
+
+def _from_cube(strategy, count, domain, density, rng, engine):
+    """Draw ``count`` points of ``engine`` in the hypercube and map them into
+    ``domain``."""
+    count = _check_count(count)
+    _check_density(density)
+    _require(domain, strategy, "manifold_dimension", "from_cube")
+    if domain.manifold_dimension < 1:
+        raise ValueError(
+            f"{strategy} needs a domain of intrinsic dimension at least 1, "
+            f"but {domain!r} has dimension 0."
+        )
+    # SciPy turns a seed into a generator just as NumPy does, so the same
+    # seed gives the same points as SciPy's own samplers
+    sampler = engine(domain.manifold_dimension, rng=np.random.default_rng(rng))
+    return domain.from_cube(sampler.random(count))
+
+
+def _require_box(domain: Domain, strategy: str) -> Box:
+    if not isinstance(domain, Box):
+        raise TypeError(f"{strategy} only works on a Box, not {type(domain).__name__}.")
+    return domain
+
+
+def lhs(
+    count: int, domain: Domain, *, density: None = None, rng: RNG = None
+) -> npt.NDArray[np.float64]:
+    """Sample a Latin hypercube design, carried into a domain.
+
+    Each axis of the unit hypercube is divided into ``count`` equal
+    intervals, and every interval of every axis holds exactly one point, at a
+    random position within it; the intervals are matched up across axes at
+    random. Every one-dimensional projection of the design is therefore evenly
+    spread, however many dimensions there are. Pick this for a small number
+    of runs over many input variables, as in computer experiments and
+    sensitivity studies, where each variable's full range should be covered.
+
+    In a :class:`~samply.domains.Box` the design is used as it is. Other
+    domains carry it in with ``domain.from_cube``, so it stratifies the
+    coordinates of that map instead: the distance from the center and the
+    angles of a :class:`~samply.domains.Ball`, for example.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    domain : Domain
+        Where the points may lie; it needs ``from_cube``.
+    density : None
+        Reserved for densities other than uniform, which are not supported
+        yet.
+    rng : int, numpy.random.Generator or None
+        The source of randomness, or a seed for one. The same seed gives the
+        same points.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, domain.dimension)`` array of points.
+
+    Raises
+    ------
+    ValueError
+        If ``count`` is negative, or ``domain`` has intrinsic dimension 0.
+    TypeError
+        If ``domain`` has no ``from_cube``.
+    NotImplementedError
+        If ``density`` is given.
+    """
+    return _from_cube("lhs", count, domain, density, rng, qmc.LatinHypercube)
+
+
+def halton(
+    count: int, domain: Domain, *, density: None = None, rng: RNG = None
+) -> npt.NDArray[np.float64]:
+    """Take the first points of a generalized Halton sequence, carried into a
+    domain.
+
+    The Halton sequence is a low-discrepancy sequence: its points cover the
+    unit hypercube more evenly than random points, and every prefix of it is
+    itself evenly spread. Each coordinate reverses the digits of the point's
+    index in a different prime base. The generalized sequence also permutes
+    those digits at random, which breaks up the correlations the plain
+    sequence shows between coordinates with large bases in higher
+    dimensions. Pick this for quasi-Monte Carlo integration or for an even
+    cover that can be extended by asking for more points, at any ``count``;
+    see :func:`sobol` when ``count`` can be a power of 2.
+
+    Domains other than a :class:`~samply.domains.Box` carry the points in
+    with ``domain.from_cube``, which keeps volume but not distances, so they
+    keep the sequence's evenness only approximately.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to take.
+    domain : Domain
+        Where the points may lie; it needs ``from_cube``.
+    density : None
+        Reserved for densities other than uniform, which are not supported
+        yet.
+    rng : int, numpy.random.Generator or None
+        Selects the digit permutations, or a seed for them. The same seed
+        gives the same points.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, domain.dimension)`` array of points.
+
+    Raises
+    ------
+    ValueError
+        If ``count`` is negative, or ``domain`` has intrinsic dimension 0.
+    TypeError
+        If ``domain`` has no ``from_cube``.
+    NotImplementedError
+        If ``density`` is given.
+    """
+    return _from_cube("halton", count, domain, density, rng, qmc.Halton)
+
+
+def sobol(
+    count: int, domain: Domain, *, density: None = None, rng: RNG = None
+) -> npt.NDArray[np.float64]:
+    """Take the first points of a scrambled Sobol' sequence, carried into a
+    domain.
+
+    Like :func:`halton`, the Sobol' sequence is a low-discrepancy sequence
+    that covers the unit hypercube more evenly than random points. It is
+    built from binary digits in every coordinate rather than a different
+    prime base for each, and at a power of 2 points it is somewhat more even
+    than :func:`halton` in any dimension; it is the usual first choice for
+    quasi-Monte Carlo integration. Scrambling randomizes the digits, keeping
+    the sequence's evenness while removing its regular patterns.
+
+    Sobol' points are most evenly spread when ``count`` is a power of 2 (64,
+    128, 256, ...); other counts lose part of that balance, and SciPy warns
+    about them. Domains other than a :class:`~samply.domains.Box` carry the
+    points in with ``domain.from_cube``, which keeps volume but not
+    distances, so they keep the sequence's evenness only approximately.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to take; best a power of 2.
+    domain : Domain
+        Where the points may lie; it needs ``from_cube``.
+    density : None
+        Reserved for densities other than uniform, which are not supported
+        yet.
+    rng : int, numpy.random.Generator or None
+        Selects the scrambling, or a seed for it. The same seed gives the
+        same points.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, domain.dimension)`` array of points.
+
+    Raises
+    ------
+    ValueError
+        If ``count`` is negative, or ``domain`` has intrinsic dimension 0.
+    TypeError
+        If ``domain`` has no ``from_cube``.
+    NotImplementedError
+        If ``density`` is given.
+    """
+    return _from_cube("sobol", count, domain, density, rng, qmc.Sobol)
+
+
+def latinized_cvt(
+    count: int, domain: Box, *, density: None = None, rng: RNG = None
+) -> npt.NDArray[np.float64]:
+    """Sample a centroidal Voronoi tessellation of a box, then make it a Latin
+    hypercube.
+
+    The points start as a :func:`cvt` of the box. Then, in each coordinate,
+    the point with the i-th smallest value moves to the center of the i-th of
+    ``count`` equal intervals, so every one-dimensional projection is evenly
+    spread, as in :func:`lhs`. This is the Latinized CVT of V. Saka, M.
+    Gunzburger and J. Burkardt ("Latinized, improved LHS, and CVT point sets
+    in hypercubes", International Journal of Numerical Analysis and Modeling
+    4(3-4), 2007). The points stay well apart, though less so than a plain
+    :func:`cvt` in low dimensions, and unlike :func:`cvt` they keep covering
+    the box evenly in five or more dimensions, where a plain CVT pulls its
+    points away from the faces. Pick this for a design that needs both even
+    spacing and evenly covered inputs, as in computer experiments. It costs
+    the same as :func:`cvt`.
+
+    Parameters
+    ----------
+    count : int
+        The number of points to sample.
+    domain : Box
+        The box; the axes of other domains are not independent inputs.
+    density : None
+        Reserved for densities other than uniform, which are not supported
+        yet.
+    rng : int, numpy.random.Generator or None
+        The source of randomness, or a seed for one. The same seed gives the
+        same points.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(count, domain.dimension)`` array of points.
+
+    Raises
+    ------
+    ValueError
+        If ``count`` is negative.
+    TypeError
+        If ``domain`` is not a :class:`~samply.domains.Box`.
+    NotImplementedError
+        If ``density`` is given.
+    """
+    _require_box(domain, "latinized_cvt")
+    points = cvt(count, domain, density=density, rng=rng)
+    ranks = np.argsort(np.argsort(points, axis=0), axis=0)
+    return (ranks + 0.5) / len(points)
+
+
+def grid(
+    domain: Box, *, per_axis: int = 8, density: None = None
+) -> npt.NDArray[np.float64]:
+    """Place points on a regular grid over a box.
+
+    The grid has ``per_axis`` evenly spaced values along every axis,
+    ``per_axis ** domain.dimension`` points in all. In a box with faces, the
+    values include 0 and 1, so the grid covers its faces and corners; in a
+    periodic box, where 0 and 1 are the same place, they stop one step short
+    of 1. Pick this for a deterministic, evenly spaced design in a few
+    dimensions, such as a parameter sweep. The number of points grows
+    exponentially with the dimension, and every point shares its coordinates
+    with many others; in higher dimensions, see :func:`lhs` or :func:`sobol`
+    instead.
+
+    Parameters
+    ----------
+    domain : Box
+        The box; other domains have no axes to lay a grid along.
+    per_axis : int
+        The number of values along each axis, at least 1.
+    density : None
+        Reserved for densities other than uniform, which are not supported
+        yet.
+
+    Returns
+    -------
+    npt.NDArray[np.float64]
+        A ``(per_axis ** domain.dimension, domain.dimension)`` array of
+        points, with the last coordinate changing fastest.
+
+    Raises
+    ------
+    ValueError
+        If ``per_axis`` is less than 1.
+    TypeError
+        If ``domain`` is not a :class:`~samply.domains.Box`.
+    NotImplementedError
+        If ``density`` is given.
+    """
+    _check_density(density)
+    box = _require_box(domain, "grid")
+    if isinstance(per_axis, bool) or operator.index(per_axis) < 1:
+        raise ValueError("per_axis must be an integer of at least 1.")
+    values = np.linspace(0, 1, per_axis, endpoint=not box.periodic)
+    axes = np.meshgrid(*[values] * box.dimension, indexing="ij")
+    return np.stack([axis.ravel() for axis in axes], axis=1)
