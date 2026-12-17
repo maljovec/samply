@@ -40,6 +40,12 @@ Domains
 .. autoclass:: samply.Sphere
     :members:
 
+.. autoclass:: samply.Grassmannian
+    :members:
+
+.. autoclass:: samply.Transformed
+    :members:
+
 .. autoclass:: samply.Domain
     :members:
 

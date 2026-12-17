@@ -10,7 +10,7 @@ from . import (
     strategies,
     subspace,
 )
-from .domains import Ball, Box, Domain, Sphere
+from .domains import Ball, Box, Domain, Grassmannian, Sphere, Transformed
 from .nullspace import nullspace
 from .strategies import (
     cvt,
@@ -27,7 +27,9 @@ __all__ = [
     "Ball",
     "Box",
     "Domain",
+    "Grassmannian",
     "Sphere",
+    "Transformed",
     "cvt",
     "grid",
     "halton",

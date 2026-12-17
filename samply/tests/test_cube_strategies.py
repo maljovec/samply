@@ -13,6 +13,9 @@ DOMAINS = [
     Ball(4),
     Sphere(2),
     Sphere(3),
+    Ball(3).orthogonal_to([1, 1, 1]),
+    Sphere(3).orthogonal_to([0, 0, 1]),
+    Box(2).transform([[2, 1], [0, 1]], [1, 1]),
 ]
 STRATEGIES = [samply.lhs, samply.halton, samply.sobol]
 
