@@ -385,7 +385,8 @@ def poisson_disk(
     candidates = uniform(oversampling * count, dimensionality)
     if count == 0 or oversampling <= 1:
         return candidates
-    return _poisson_disk.eliminate(candidates, count, dimensionality, 1, wrap=True)
+    keep = _poisson_disk.eliminate(candidates, count, dimensionality, 1, period=1.0)
+    return candidates[keep]
 
 
 # def distinct_mixture(count, dimensionality):

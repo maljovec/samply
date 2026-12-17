@@ -228,6 +228,6 @@ def poisson_disk(
         return candidates
     # The unit sphere in this space is a surface of one dimension fewer
     area = 2 * np.pi ** (dimensionality / 2) / math.gamma(dimensionality / 2)
-    return _poisson_disk.eliminate(
-        candidates, count, dimensionality - 1, area, wrap=False
-    )
+    return candidates[
+        _poisson_disk.eliminate(candidates, count, dimensionality - 1, area)
+    ]

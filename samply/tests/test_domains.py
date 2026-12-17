@@ -17,6 +17,12 @@ DOMAINS = [
     Sphere(3),
 ]
 
+# ty checks that each domain follows the contract, member by member; the
+# parametrized tests below hide their types from it
+_box: Domain = Box(1)
+_ball: Domain = Ball(1)
+_sphere: Domain = Sphere(1)
+
 
 @pytest.mark.parametrize("domain", DOMAINS, ids=repr)
 def test_every_domain_follows_the_contract(domain):
@@ -196,3 +202,7 @@ def test_uniform_works_on_a_domain_defined_outside_samply():
     points = samply.uniform(100, Segment(), rng=0)
     assert points.shape == (100, 1)
     assert np.all((points >= 0) & (points <= 2))
+
+
+def test_periodic_box_project_stays_below_one():
+    assert Box(1, periodic=True).project([[-1e-17]])[0, 0] < 1.0
