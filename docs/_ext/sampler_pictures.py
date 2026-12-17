@@ -188,7 +188,30 @@ def _lhs_strata(ax, points, length=0.04):
 
 # Each picture: the call, how to frame it, and its caption. ``frame`` takes the
 # axes and the samples; ``three_d`` asks for 3-D axes.
+# The domains every strategy is pictured on, with the frame that shades each.
+def _domain_panels(count=COUNT, directions=DIRECTIONS):
+    return [
+        (f"Box(2): {count} points", count, samply.Box(2), _square_design),
+        (f"Ball(2): {count} points", count, samply.Ball(2), _disk_design),
+        (
+            f"Sphere(2): {directions} directions",
+            directions,
+            samply.Sphere(2),
+            _circle_design,
+        ),
+    ]
+
+
 PICTURES = {
+    "samply.uniform": {
+        "panels": _domain_panels(),
+        "caption": (
+            "Uniform random points in the unit square, the unit disk and on the "
+            "unit circle. The shading is the distance to the nearest point, on "
+            "the same scale as every other picture of that domain: dark patches "
+            "are holes."
+        ),
+    },
     "samply.ball.uniform": {
         "call": lambda f: f(COUNT, 2),
         "frame": _disk_design,
@@ -610,6 +633,9 @@ def draw(name):
     module_name, _, func_name = name.rpartition(".")
     func = getattr(importlib.import_module(module_name), func_name)
     picture = PICTURES[name]
+    if "panels" in picture:
+        _draw_panels(func, picture["panels"])
+        return
     np.random.seed(SEED)
     samples = picture["call"](func)
     fig = plt.figure(figsize=(4, 4))
@@ -622,6 +648,20 @@ def draw(name):
     if len(fig.axes) > 1:
         # Widen the figure for the colorbar, so the domain keeps its size.
         fig.set_size_inches(4.8, 4)
+    fig.tight_layout()
+
+
+def _draw_panels(strategy, panels):
+    """Draw ``strategy`` on each domain of ``panels``, side by side.
+
+    ``panels`` is a list of ``(title, count, domain, frame)``; each panel's
+    points come from the same seed.
+    """
+    fig, axes = plt.subplots(1, len(panels), figsize=(4.8 * len(panels), 4))
+    for ax, (title, count, domain, frame) in zip(axes, panels, strict=True):
+        ax.set_aspect("equal")
+        frame(ax, strategy(count, domain, rng=SEED))
+        ax.set_title(title)
     fig.tight_layout()
 
 
@@ -640,7 +680,7 @@ def add_picture(app, what, name, obj, options, lines):
         return
     # autodoc also reads imported members, which get their picture (if any)
     # where they are defined.
-    if obj.__module__ != name.rpartition(".")[0]:
+    if obj.__module__ != name.rpartition(".")[0] and name.count(".") > 1:
         return
     if name not in PICTURES:
         logger.warning("samply sampler %s has no picture in the docs", name)
