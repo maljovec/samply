@@ -197,9 +197,9 @@ def poisson_disk(
     if count == 0 or oversampling <= 1:
         return candidates
     volume = np.pi ** (dimensionality / 2) / math.gamma(dimensionality / 2 + 1)
-    return _poisson_disk.eliminate(
-        candidates, count, dimensionality, volume, wrap=False
-    )
+    return candidates[
+        _poisson_disk.eliminate(candidates, count, dimensionality, volume)
+    ]
 
 
 def sobol(

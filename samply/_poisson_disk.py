@@ -40,14 +40,14 @@ def eliminate(
     count: int,
     dimensionality: int,
     volume: float,
-    wrap: bool,
-) -> npt.NDArray[np.float64]:
-    """Keep the ``count`` least crowded of ``candidates``, in their order.
+    period: float | None = None,
+) -> npt.NDArray[np.bool_]:
+    """Which ``count`` of ``candidates`` are least crowded, as a mask.
 
     The candidates fill a domain of this ``dimensionality`` and ``volume``,
     which may be a surface, such as a sphere, embedded in more dimensions.
-    With ``wrap``, the domain is the unit hypercube, and distances wrap around
-    its faces as if it were tiled.
+    With a ``period``, coordinates lie in ``[0, period)`` and distances wrap
+    around, as if the domain were tiled.
     """
     # Equations 1, 4 and 5 of the paper, with its defaults. Weight limiting
     # (beta) relies on r_max, which is only exact in one to three dimensions;
@@ -61,13 +61,13 @@ def eliminate(
     def weigh(offsets):
         # Clipping at 2 r_max gives pairs farther apart than that no weight
         offsets = np.abs(offsets)
-        if wrap:
-            offsets = np.minimum(offsets, 1 - offsets)
+        if period is not None:
+            offsets = np.minimum(offsets, period - offsets)
         distances = np.linalg.norm(offsets, axis=-1)
         distances = np.clip(distances, 2 * r_min, 2 * r_max)
         return (1 - distances / (2 * r_max)) ** alpha
 
-    tree = KDTree(candidates, boxsize=1 if wrap else None)
+    tree = KDTree(candidates, boxsize=period)
     # count_neighbors counts each pair both ways, and each point with itself
     pairs = (tree.count_neighbors(tree, 2 * r_max) - size) // 2
     if pairs <= MAX_STORED_PAIRS or 2 * pairs <= MAX_NEIGHBORS * size:
@@ -90,7 +90,7 @@ def eliminate(
             totals[neighbors.indices[start:end]] -= neighbors.data[start:end]
 
         if 2 * pairs <= MAX_NEIGHBORS * size:
-            return candidates[_eliminate_with_heap(totals, count, remove)]
+            return _eliminate_with_heap(totals, count, remove)
 
     else:
         # Most pairs are neighbors, as in higher dimensions, so storing them
@@ -115,7 +115,7 @@ def eliminate(
         keep[j] = False
         remove(j)
         totals[j] = -np.inf
-    return candidates[keep]
+    return keep
 
 
 def _eliminate_with_heap(totals, count, remove):

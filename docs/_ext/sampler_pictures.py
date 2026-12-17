@@ -212,6 +212,24 @@ PICTURES = {
             "are holes."
         ),
     },
+    "samply.poisson_disk": {
+        "panels": _domain_panels(),
+        "caption": (
+            "Poisson disk sample elimination in the unit square, the unit disk "
+            "and on the unit circle: random, but no two points close together. "
+            "The shading is the distance to the nearest point, on the same scale "
+            "as every other picture of that domain: dark patches are holes."
+        ),
+    },
+    "samply.cvt": {
+        "panels": _domain_panels(),
+        "caption": (
+            "Centroidal Voronoi tessellations of the unit square, the unit disk "
+            "and the unit circle. The shading is the distance to the nearest "
+            "point, on the same scale as every other picture of that domain: "
+            "dark patches are holes."
+        ),
+    },
     "samply.ball.uniform": {
         "call": lambda f: f(COUNT, 2),
         "frame": _disk_design,

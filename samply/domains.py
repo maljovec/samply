@@ -55,7 +55,8 @@ class Domain(Protocol):
         ...
 
     def project(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
-        """The nearest points of the domain to ``points``."""
+        """The nearest points of the domain to ``points``, which are given in
+        the coordinates of ``embed``: it undoes ``embed``."""
         ...
 
 
@@ -116,7 +117,9 @@ class Box:
         """Clip ``points`` into the box, or wrap them into it if it is periodic."""
         points = np.asarray(points, dtype=float)
         if self.periodic:
-            return np.mod(points, 1.0)
+            # A tiny negative coordinate wraps to 1.0 in floating point
+            wrapped = np.mod(points, 1.0)
+            return np.where(wrapped < 1.0, wrapped, 0.0)
         return np.clip(points, 0.0, 1.0)
 
 

@@ -14,6 +14,10 @@ Strategies
 
 .. autofunction:: samply.uniform
 
+.. autofunction:: samply.poisson_disk
+
+.. autofunction:: samply.cvt
+
 Domains
 ~~~~~~~
 
