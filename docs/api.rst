@@ -86,6 +86,12 @@ Synthetic test data
 Fixed shapes and clusters built as test sets for topology and clustering
 experiments. They are not designs for covering a space.
 
+Datasets
+~~~~~~~~
+
+.. automodule:: samply.datasets
+    :members:
+
 Shape
 ~~~~~
 
