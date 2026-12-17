@@ -14,7 +14,6 @@ higher dimensions is not obvious from a 2-D scatter, a second, supporting plot
 import importlib
 
 import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap
 import numpy as np
 from scipy.spatial import cKDTree
 from scipy.stats import qmc
@@ -187,52 +186,42 @@ SUBSPACE_COLORS = [
     "#e34948",
 ]
 SUBSPACE_COLOR = "#1c3f66"
-# Lines are shaded in gray, so the shading never competes with their colors
-LINE_GAP_CMAP = LinearSegmentedColormap.from_list("line_gaps", ["white", "#8a8a8a"])
 # The ring of shading just outside the unit circle, from and to these radii
 LINE_RING = (1.08, 1.3)
 
 
-def _shade_lines(ax, bases, scale, region="ring"):
-    """Shade by the angle from each direction to the nearest of the lines
-    spanned by ``bases``, in degrees, from 0 up to ``scale``: a ring just
-    outside the unit circle, or the whole disk."""
-    if region == "ring":
-        angle = np.linspace(-np.pi, np.pi, 4 * SHADING_RESOLUTION + 1)
-        radii = np.array([LINE_RING[0], LINE_RING[1]])
-        x, y = np.outer(radii, np.cos(angle)), np.outer(radii, np.sin(angle))
-    else:
-        x, y = np.meshgrid(*[np.linspace(-1, 1, SHADING_RESOLUTION)] * 2)
-    angles = np.arctan2(y, x)[..., None]
+def _shade_lines(ax, bases):
+    """Shade a ring just outside the unit circle by the angle from each
+    direction to the nearest of the lines spanned by ``bases``, on the scale
+    of every other circle picture."""
+    angle = np.linspace(-np.pi, np.pi, 4 * SHADING_RESOLUTION + 1)
     lines = np.arctan2(bases[:, 1, 0], bases[:, 0, 0])
     # A line is the same at angles a and a + 180 degrees
-    offsets = np.mod(angles - lines, np.pi)
-    nearest = np.degrees(np.minimum(offsets, np.pi - offsets).min(axis=-1))
-    if region != "ring":
-        nearest[x**2 + y**2 > 1] = np.nan
-    mesh = ax.pcolormesh(
-        x, y, nearest, cmap=LINE_GAP_CMAP, vmin=0, vmax=scale,
-        shading="gouraud", rasterized=True, zorder=0,
+    offsets = np.mod(angle[:, None] - lines, np.pi)
+    nearest = np.degrees(np.minimum(offsets, np.pi - offsets).min(axis=1))
+    radii = np.array(LINE_RING)
+    _shade(
+        ax,
+        np.outer(radii, np.cos(angle)),
+        np.outer(radii, np.sin(angle)),
+        np.tile(nearest, (2, 1)),
+        CIRCLE_SCALE,
+        "angle to nearest line (degrees)",
     )
-    colorbar = ax.figure.colorbar(mesh, ax=ax, shrink=0.75, pad=0.03, extend="max", aspect=30)
-    colorbar.set_label("angle to nearest line (degrees)")
-    colorbar.outline.set_visible(False)
 
 
-def _lines_with_bases(ax, bases, scale=None, region="ring"):
+def _lines_with_bases(ax, bases, shade=True):
     """Draw lines through the origin of the plane, each in its own color,
     with its basis vector as an arrow and both points where it meets the
-    unit circle as dots, over the disk shaded by the angle to the nearest
-    line, up to ``scale`` degrees."""
-    if scale is not None:
-        _shade_lines(ax, bases, scale, region)
-    # With the ring outside the circle, the lines stop at it
-    reach = 1.0 if scale is not None and region == "ring" else 1.15
+    unit circle as dots, inside a ring shaded by the angle to the nearest
+    line."""
+    if shade:
+        _shade_lines(ax, bases)
     _circle(ax)
     colors = SUBSPACE_COLORS if len(bases) <= len(SUBSPACE_COLORS) else [SUBSPACE_COLOR]
     for i, basis in enumerate(bases):
         u, color = basis[:, 0], colors[i % len(colors)]
-        ax.plot(*np.outer([-reach, reach], u).T, color=color, lw=2, alpha=0.8)
+        ax.plot(*np.outer([-1, 1], u).T, color=color, lw=2, alpha=0.8)
         ax.annotate(
             "", xy=u, xytext=(0, 0),
             arrowprops={"arrowstyle": "-|>", "color": color, "lw": 3, "shrinkA": 0, "shrinkB": 0},
@@ -323,7 +312,7 @@ def _subspace_strategies(fig):
         ax = fig.add_subplot(2, 3, j + 1)
         ax.set_aspect("equal")
         lines = strategy(12, samply.Grassmannian(2, 1), rng=SEED)
-        _lines_with_bases(ax, lines, scale=15)
+        _lines_with_bases(ax, lines)
         ax.set_title(
             f"{strategy.__name__}: 12 lines, closest {_closest_angle(lines):.0f}°",
             fontsize="medium",
@@ -449,14 +438,15 @@ PICTURES = {
     },
     "samply.Grassmannian": {
         "call": lambda f: samply.uniform(6, f(2, 1), rng=SEED),
-        "frame": lambda ax, x: _lines_with_bases(ax, x, scale=30),
+        "frame": _lines_with_bases,
         "caption": (
             "uniform(6, Grassmannian(2, 1)): six random lines through the origin "
             "of the plane, each in its own color. A sample is the whole line: the "
             "arrow is the basis vector returned for it, and both dots where the "
             "line meets the circle belong to that one sample, since the opposite "
-            "vector spans the same line. The gray ring is shaded by the angle from "
-            "each direction to the nearest line: dark arcs are gaps between lines."
+            "vector spans the same line. The ring's shading is the angle from each "
+            "direction to the nearest line, on one scale for every circle "
+            "picture: dark arcs are gaps between lines."
         ),
     },
     "samply.Ball.orthogonal_to": {
@@ -904,8 +894,8 @@ SUPPORTING = {
         "caption": (
             "uniform, poisson_disk and cvt on 12 lines of the plane (top) and 6 "
             "planes of 3-D space (bottom), each titled with the angle between its "
-            "closest pair, and ringed in gray by the angle to the nearest line, on "
-            "one scale: dark arcs are gaps. Random subspaces bunch up; Poisson disk sample "
+            "closest pair, and ringed by the angle to the nearest line, on one "
+            "scale for every circle picture: dark arcs are gaps. Random subspaces bunch up; Poisson disk sample "
             "elimination keeps them apart, and a CVT spreads them nearly as far "
             "apart as possible: at best, 12 lines are 15 degrees apart and 6 "
             "planes 63 degrees apart, their normals pointing to the corners of an "
