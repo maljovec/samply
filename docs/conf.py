@@ -1,6 +1,7 @@
 """Sphinx configuration for the samply documentation."""
 
 import importlib.metadata
+import json
 import sys
 from pathlib import Path
 
@@ -21,7 +22,15 @@ extensions = [
     "sphinx.ext.napoleon",
     "sphinx.ext.viewcode",
     "sampler_pictures",
+    "validation_plots",
 ]
+
+# The validation page says when its saved measurements were made
+_validation = json.loads((Path(__file__).parent / "validation" / "results.json").read_text())
+rst_epilog = "\n".join(
+    f".. |validation_{name}| replace:: {_validation[key]}"
+    for name, key in [("version", "samply"), ("date", "date")]
+)
 
 master_doc = "index"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]

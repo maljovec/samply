@@ -1,0 +1,227 @@
+================================================================================
+How we know it works
+================================================================================
+
+A picture shows a sampler at work in two or three dimensions. Above that, no
+picture can show it doing the wrong thing, so samply relies on two other kinds
+of evidence: what the mathematics guarantees, and what can be measured. This
+page sets out both, for every strategy on every domain, up to 50 dimensions.
+
+Two questions are easy to run together, and get different answers:
+
+1. **Is each point distributed correctly?** A uniform sampler's points must
+   be no likelier in one part of the domain than another, in any dimension.
+2. **Are the points spread more evenly than random ones?** That is what the
+   strategies other than :func:`samply.uniform` are for, and what they trade
+   cost for.
+
+Is each point distributed correctly?
+====================================
+
+What is guaranteed
+------------------
+
+- :func:`samply.uniform` draws each point exactly from the domain's uniform
+  distribution.
+- :func:`samply.lhs`, :func:`samply.halton` and :func:`samply.sobol` place
+  each point uniformly in the unit hypercube: that is what the random
+  positions within an interval, the digit permutations and the scrambling
+  do. Each domain's ``from_cube`` sends equal volumes of the hypercube to
+  equal volumes of the domain, by the inverse of each coordinate's
+  distribution, so every point it receives is exactly uniform there too, in
+  any dimension. The map changes the shapes of the hypercube's cells (most
+  near a sphere's poles and the center of a ball), which changes how points
+  relate to each other, but not where each one falls.
+- :func:`samply.poisson_disk` and :func:`samply.cvt` are not uniform point by
+  point near a boundary: Poisson disk sample elimination leaves points near a
+  boundary with fewer neighbors to crowd them, and a CVT pulls points in from
+  it. On a domain with no boundary, the sphere or a periodic box, the
+  strategy treats every place alike, so by symmetry each point is again
+  exactly uniform.
+
+What is tested
+--------------
+
+``samply/tests/test_validation.py`` checks each of these claims on every
+domain at 2, 5, 10, 20 and 50 dimensions, with 16,384 points (256 for the
+slower Poisson disk and CVT). It compares, against their exact laws for
+uniform points:
+
+- the projection ``v . x`` of the points onto every coordinate axis and a few
+  random directions; in a ball or on a sphere, ``(1 + v . x) / 2`` is Beta
+  distributed. The coordinate axes are where a map from the hypercube would
+  show its seams.
+- the fraction ``r ** d`` of a ball within radius ``r``;
+- each coordinate of a box, which is uniform;
+- the mean and covariance, to within six standard errors.
+
+To show the checks are strong enough to matter, the same file plants the
+mistakes they exist to catch and requires every one to be caught: a wrong
+parameter in the map from the hypercube, a map that covers half the circle,
+one axis of a 50-dimensional ball or sphere stretched by 5%, and one
+coordinate of a 50-dimensional box bent.
+
+Are the points spread more evenly?
+==================================
+
+Here the guarantees are weaker. The classic bound on a low-discrepancy
+sequence's integration error (Koksma-Hlawka) does not survive a map whose
+derivative blows up, as ``from_cube``'s does at a sphere's poles. What does
+survive is Owen's result for scrambled nets: their estimate of an integral is
+unbiased, and its variance shrinks faster than random points' for any
+square-integrable function, which a mapped function still is. How much faster,
+in a given dimension and at a given number of points, can only be measured.
+
+The measurements below average 50 seeds of 256 points each, at 2 to 50
+dimensions. ``docs/validation/measure.py`` makes them; they were last made at
+samply |validation_version|, on |validation_date|.
+
+Integration error
+-----------------
+
+The integral of a function over the domain, estimated by its mean over the
+points: for the smooth function ``exp(2 v . x)``, and for the indicator of a
+region holding a quarter of the domain (a cap ``v . x > t`` of a ball or
+sphere, a corner of a box), with ``v`` a random unit vector for each seed. Both
+integrals are known exactly. Each line is a strategy's root mean square error
+divided by random points': below the dashed line at 1, it beats random. A
+point marked "below" is smaller than a thousandth: on the circle, 256 Halton
+points are exactly evenly spaced, which integrates a smooth function to
+rounding error.
+
+.. plot::
+   :caption: Error integrating a smooth function, relative to uniform random
+      points, by dimension.
+
+   from validation_plots import integration
+   integration("smooth")
+
+.. plot::
+   :caption: Error measuring a region holding a quarter of the domain,
+      relative to uniform random points, by dimension.
+
+   from validation_plots import integration
+   integration("region")
+
+The same smooth-function errors relative to uniform, by dimension:
+
+.. rubric:: Box
+
+.. validation-table:: smooth Box
+
+.. rubric:: Box (periodic)
+
+.. validation-table:: smooth Torus
+
+.. rubric:: Ball
+
+.. validation-table:: smooth Ball
+
+.. rubric:: Sphere
+
+.. validation-table:: smooth Sphere
+
+How the error shrinks with more points, in 10 dimensions, against the rates
+``n^(-1/2)``, random points', and ``n^(-1)``:
+
+.. plot::
+   :caption: Error integrating a smooth function in 10 dimensions, by the
+      number of points.
+
+   from validation_plots import convergence
+   convergence("smooth")
+
+Distance from uniform
+---------------------
+
+The largest Kolmogorov-Smirnov distance between the points' projections (and a
+ball's radii) and their exact laws for uniform points. Random points sit at a
+floor set by their number alone; a strategy above it is not uniform point by
+point.
+
+.. plot::
+   :caption: How far each strategy's points are from uniform, by dimension.
+      Uniform random points mark the floor.
+
+   from validation_plots import drift
+   drift()
+
+Spacing
+-------
+
+The mean distance from a point to its nearest neighbor, relative to random
+points'.
+
+.. plot::
+   :caption: Mean nearest-neighbor distance relative to uniform random points,
+      by dimension.
+
+   from validation_plots import spacing
+   spacing()
+
+Discrepancy
+-----------
+
+The centered L2 discrepancy, a standard measure of how evenly points cover a
+box, relative to random points'. In high dimensions it rewards points bunched
+near the center of the box, so it flatters a CVT of a 50-dimensional box,
+whose points collapse there; the distance from uniform above shows what
+happened.
+
+.. plot::
+   :caption: Centered L2 discrepancy in a box, relative to uniform random
+      points, by dimension.
+
+   from validation_plots import discrepancy
+   discrepancy()
+
+What the measurements show
+==========================
+
+**Every point of** :func:`samply.uniform`, :func:`samply.lhs`,
+:func:`samply.halton` **and** :func:`samply.sobol` **is uniform, in every
+domain and dimension measured.** Their distance from uniform sits at or below
+random points' floor up to 50 dimensions, as the guarantees say it must.
+
+**Sobol' integrates best, in every domain, through 50 dimensions.** Its error
+on the smooth function is 1-14% of random points' in a box and 3-23% in a
+ball or on a sphere, and in 10 dimensions it shrinks about like ``n^(-1)`` in
+a box and ``n^(-0.8)`` in a ball or on a sphere, against random points'
+``n^(-0.5)``: the map from the hypercube keeps most of the advantage. Halton
+comes close, though its advantage fades faster with dimension. LHS helps less,
+since it only evens out one coordinate at a time. On the indicator of a
+region, where the function jumps, every gain is smaller: from 10 dimensions,
+about half to two thirds of random points' error.
+
+**Poisson disk and CVT are biased in a box or ball, increasingly with
+dimension.** Both treat a boundary differently from the interior: Poisson disk
+sample elimination keeps points near it, which have fewer neighbors to crowd
+them, and a CVT pulls points away from it. In two dimensions the effect is
+slight. From about five dimensions, where most of the volume lies near the
+boundary, their points are far from uniform: a CVT of a 50-dimensional ball
+puts nearly every point deeper inside than uniform points would be, and in a
+box from 10 dimensions it measures the quarter-volume region about 25 times
+worse than random points. Their errors stop shrinking as points are added, the
+mark of a bias rather than noise, and from about 10 dimensions a CVT's points
+crowd the middle so much that they lie closer together than random points.
+
+**Without a boundary, Poisson disk and CVT are unbiased.** On the sphere and
+in the periodic box, their points are as uniform as random points' in every
+dimension, they spread points apart, and their errors shrink as points are
+added, though their advantage over random points fades with dimension.
+
+**Every advantage fades with dimension.** At a fixed 256 points, nearest
+neighbor distances, discrepancy and integration errors all move toward random
+points' as the dimension grows: in 50 dimensions, 256 points are too few for
+any design to cover the space, and distances between random points bunch up
+around the same value, leaving little to improve.
+
+**What this means for choosing a strategy.** For a uniform design of a box,
+ball or sphere in more than a few dimensions, use :func:`samply.sobol` (with a
+power of 2 points) or :func:`samply.halton`. Keep :func:`samply.poisson_disk`
+and :func:`samply.cvt` for a box or ball in a few dimensions, or for the
+sphere and the periodic box in any number.
+
+**Cost.** :func:`samply.poisson_disk` slows sharply with many points in higher
+dimensions, where most candidates are each other's neighbors: 4,096 points in
+10 dimensions take about a minute.

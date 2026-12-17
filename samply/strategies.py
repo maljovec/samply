@@ -110,12 +110,19 @@ def poisson_disk(
     uniform random points, weighs each by how crowded its neighbors are, and
     repeatedly removes the most crowded point until ``count`` remain.
     Distances are straight lines between the domain's embedded points
-    (``domain.embed``), wrapping around in a periodic domain. A point near a
-    boundary has fewer neighbors than one inside, so the boundary of a
-    domain that has one, such as a non-periodic :class:`~samply.domains.Box`
-    or a :class:`~samply.domains.Ball`, is a little more crowded than the
-    interior. The cost grows with the number of neighbors each point has,
-    which in higher dimensions is most of the others.
+    (``domain.embed``), wrapping around in a periodic domain. The cost grows
+    with the number of neighbors each point has, which in higher dimensions
+    is most of the others.
+
+    A point near a boundary has fewer neighbors to crowd it than one inside,
+    so in a domain with a boundary, such as a non-periodic
+    :class:`~samply.domains.Box` or a :class:`~samply.domains.Ball`, the
+    points crowd toward it. The effect is slight in two dimensions and grows
+    with the dimension, as more of the domain lies near its boundary: from
+    about five dimensions the points are far from uniform, and averages over
+    them do not converge to the domain's average (see :doc:`validation`). On
+    a :class:`~samply.domains.Sphere` or a periodic box, which have no
+    boundary, every point is uniform.
 
     A domain of intrinsic dimension 0, such as the two directions of
     ``Sphere(1)``, has no room to spread points out, so its points are drawn
@@ -191,11 +198,16 @@ def cvt(
     :func:`poisson_disk`, especially for many points or a tight ``epsilon``.
 
     Each point sits at the center of its region, away from the domain's
-    boundary, if it has one. In five or more dimensions, where most of the
-    volume of a :class:`~samply.domains.Box` or :class:`~samply.domains.Ball`
-    lies near its boundary, the points are spaced evenly but pulled in from
-    where most of the domain is; see :func:`poisson_disk` for points that
-    reach the boundary.
+    boundary, if it has one. In a :class:`~samply.domains.Box` or
+    :class:`~samply.domains.Ball` this pulls the points inward, more so in
+    higher dimensions, where most of the volume lies near the boundary: from
+    about five dimensions the points are far from uniform and averages over
+    them are biased, and from about ten dimensions, with a few hundred
+    points, they crowd the middle so much that they lie closer together than
+    random points (see :doc:`validation`). Use it in a box or ball in a few
+    dimensions; on a :class:`~samply.domains.Sphere` or a periodic box, which
+    have no boundary, it spreads points evenly in any dimension. For an even
+    cover of a box or ball in more dimensions, see :func:`sobol`.
 
     Generators start from :func:`uniform` and are refined in rounds of
     ``update_size`` random query points: each query goes to its nearest
@@ -481,11 +493,12 @@ def latinized_cvt(
     Gunzburger and J. Burkardt ("Latinized, improved LHS, and CVT point sets
     in hypercubes", International Journal of Numerical Analysis and Modeling
     4(3-4), 2007). The points stay well apart, though less so than a plain
-    :func:`cvt` in low dimensions, and unlike :func:`cvt` they keep covering
-    the box evenly in five or more dimensions, where a plain CVT pulls its
-    points away from the faces. Pick this for a design that needs both even
-    spacing and evenly covered inputs, as in computer experiments. It costs
-    the same as :func:`cvt`.
+    :func:`cvt` in low dimensions, and unlike :func:`cvt` every point is
+    uniform in each coordinate, however many dimensions there are. It covers
+    the box more evenly than random points up to about twenty dimensions,
+    and by fifty no better than them (see :doc:`validation`). Pick this for a
+    design that needs both even spacing and evenly covered inputs, as in
+    computer experiments. It costs the same as :func:`cvt`.
 
     Parameters
     ----------
