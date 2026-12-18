@@ -493,9 +493,14 @@ class Transformed:
     scaling), so other maps are refused. Distance is straight-line distance
     after the map, and the volume is the domain's, scaled by the map.
 
+    Subspaces of a :class:`Grassmannian` are carried basis by basis, so the
+    map must keep lengths as well as angles, keeping bases orthonormal, and
+    takes no offset, since subspaces pass through the origin. Distance is
+    still the chordal distance, now between subspaces of the larger space.
+
     Parameters
     ----------
-    domain : Box, Ball or Sphere
+    domain : Box, Ball, Sphere or Grassmannian
         The domain to carry, or another transformed one.
     matrix : array_like
         A ``(dimension, domain.dimension)`` matrix of full column rank.
@@ -511,7 +516,7 @@ class Transformed:
 
     def __init__(
         self,
-        domain: "Box | Ball | Sphere | Transformed",
+        domain: "Box | Ball | Sphere | Grassmannian | Transformed",
         matrix: npt.ArrayLike,
         offset: npt.ArrayLike | None = None,
     ):
@@ -534,7 +539,22 @@ class Transformed:
         if offset.shape != (len(matrix),):
             raise ValueError(f"offset must have {len(matrix)} coordinates.")
         gram = matrix.T @ matrix
-        if domain.manifold_dimension == domain.dimension:
+        # Subspaces of the carried space, which measure distance there
+        self._subspaces = None
+        if isinstance(domain, Grassmannian):
+            if np.any(offset):
+                raise ValueError(
+                    "Subspaces pass through the origin; they take no offset."
+                )
+            if not np.allclose(gram, np.eye(len(gram)), atol=1e-9):
+                raise ValueError(
+                    "Subspaces can only be carried by a map that keeps lengths and "
+                    "angles, so that their bases stay orthonormal: a rotation, a "
+                    "reflection, or such a map into more dimensions."
+                )
+            self._subspaces = Grassmannian(len(matrix), domain.rank)
+            self._scale = 1.0
+        elif domain.manifold_dimension == domain.dimension:
             self._scale = float(np.sqrt(np.linalg.det(gram)))
         else:
             factor = gram[0, 0]
@@ -574,18 +594,30 @@ class Transformed:
         return None
 
     def _carry(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        if self._subspaces is not None:
+            return np.einsum("ij,njk->nik", self.matrix, points)
         return points @ self.matrix.T + self.offset
 
     def uniform(self, count: int, rng: np.random.Generator) -> npt.NDArray[np.float64]:
         return self._carry(self.domain.uniform(count, rng))
 
     def embed(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        if self._subspaces is not None:
+            return self._subspaces.embed(points)
         return np.asarray(points, dtype=float)
 
     def project(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
         """Carry ``points`` back, project them into the domain, and carry them
         forward again: the nearest points when the map keeps angles, and
         points of the transformed domain in any case."""
+        if self._subspaces is not None:
+            # Compressing an embedded projection matrix P to M^T P M keeps the
+            # part of it inside the carried space, whose nearest subspace is
+            # the nearest one there
+            n = len(self.matrix)
+            matrices = np.asarray(points, dtype=float).reshape(-1, n, n)
+            back = self.matrix.T @ matrices @ self.matrix
+            return self._carry(self.domain.project(back.reshape(len(back), -1)))
         back = (np.asarray(points, dtype=float) - self.offset) @ self._inverse.T
         return self._carry(self.domain.project(back))
 
@@ -593,9 +625,10 @@ class Transformed:
     def from_cube(self):
         """The domain's ``from_cube``, carried by the map; a transformed domain
         has one only if the original does."""
-        if not hasattr(self.domain, "from_cube"):
+        from_cube = getattr(self.domain, "from_cube", None)
+        if from_cube is None:
             raise AttributeError(f"{self.domain!r} has no from_cube")
-        return lambda points: self._carry(self.domain.from_cube(points))
+        return lambda points: self._carry(from_cube(points))
 
     def transform(
         self, matrix: npt.ArrayLike, offset: npt.ArrayLike | None = None
@@ -738,3 +771,25 @@ class Grassmannian:
         matrices = (matrices + matrices.swapaxes(-1, -2)) / 2
         _, vectors = np.linalg.eigh(matrices)
         return vectors[..., ::-1][..., : self.rank].copy()
+
+    def orthogonal_to(self, vector: npt.ArrayLike) -> Transformed:
+        """The subspaces lying inside the hyperplane ``vector`` is normal to: in
+        three dimensions, the lines of a plane.
+
+        Raises
+        ------
+        ValueError
+            If ``vector`` is zero or has the wrong length, or the subspaces are
+            too large to fit in a hyperplane.
+        """
+        basis = _orthogonal_basis(vector, self.dimension)
+        if self.rank == self.dimension:
+            raise ValueError("The whole space does not fit inside a hyperplane.")
+        return Transformed(Grassmannian(self.dimension - 1, self.rank), basis)
+
+    def transform(self, matrix: npt.ArrayLike) -> Transformed:
+        """The subspaces carried by ``matrix``, which must keep lengths and
+        angles, such as a rotation, so that bases stay orthonormal. Uniform
+        subspaces stay uniform; this is for subspaces already restricted, as by
+        :meth:`orthogonal_to`. See :class:`Transformed`."""
+        return Transformed(self, matrix)

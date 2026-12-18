@@ -168,12 +168,15 @@ answers them is a domain, so new domains need no changes to samply.
 samply has five primitive domains, ``Box``, ``Ball``, ``Sphere``, ``Simplex``
 and ``Grassmannian``, and two ways to build new domains from them:
 
-* ``domain.orthogonal_to(vector)`` keeps only the part of a ball or sphere
-  orthogonal to a vector: the ball or directions of a hyperplane;
-* ``domain.transform(matrix, offset)`` applies a linear map to a box, ball or
-  sphere: an ellipsoid is a transformed ball, and a box of any size is a
-  transformed unit box. A sphere only takes maps that keep angles, since any
-  other would crowd uniform points where it squeezes the sphere.
+* ``domain.orthogonal_to(vector)`` keeps only the part of a ball, sphere or
+  Grassmannian orthogonal to a vector: the ball, directions or subspaces of a
+  hyperplane;
+* ``domain.transform(matrix, offset)`` applies a linear map to a box, ball,
+  sphere or Grassmannian: an ellipsoid is a transformed ball, and a box of any
+  size is a transformed unit box. A sphere only takes maps that keep angles,
+  since any other would crowd uniform points where it squeezes the sphere, and
+  subspaces only rotations and reflections, which keep their bases
+  orthonormal.
 
 Strategies
 ~~~~~~~~~~

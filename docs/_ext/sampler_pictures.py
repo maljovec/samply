@@ -326,6 +326,22 @@ def _arrows_with_normal(ax, directions):
     _three_d_frame(ax, view=(15, -30))
 
 
+def _lines_with_normal(ax, bases):
+    """Draw lines through the origin of 3-D space, each in its own color, in
+    the plane the red vector is normal to."""
+    _, _, vt = np.linalg.svd(NORMAL[None, :])
+    t = np.linspace(0, 2 * np.pi, 80)
+    ring = np.cos(t)[:, None] * vt[1] + np.sin(t)[:, None] * vt[2]
+    ax.plot(*ring.T, color="0.6", lw=1)
+    ax.plot_trisurf(*np.vstack([[0, 0, 0], ring]).T, color="0.85", alpha=0.2, linewidth=0)
+    for basis, color in zip(bases, SUBSPACE_COLORS, strict=False):
+        u = basis[:, 0]
+        ax.plot(*np.outer([-1, 1], u).T, color=color, lw=2.5)
+        ax.scatter(*np.outer([-1, 1], u).T, color=color, s=30, depthshade=False)
+    ax.quiver(0, 0, 0, *NORMAL, color="C3", lw=2.5, arrow_length_ratio=0.15)
+    _three_d_frame(ax, view=(15, -30))
+
+
 def _projections(fig):
     """One dataset seen through a few random planes."""
     rng = np.random.default_rng(SEED)
@@ -506,6 +522,18 @@ PICTURES = {
             "three; a point on an edge leaves out the ingredient of the opposite "
             "corner. Each point's mixture is also its barycentric coordinates: the "
             "weights that average the corners into it."
+        ),
+    },
+    "samply.Grassmannian.orthogonal_to": {
+        "call": lambda f: samply.cvt(
+            6, samply.Grassmannian(3, 1).orthogonal_to(NORMAL), rng=SEED
+        ),
+        "frame": _lines_with_normal,
+        "three_d": True,
+        "caption": (
+            "cvt(6, Grassmannian(3, 1).orthogonal_to(v)): six lines through the "
+            "origin, all in the plane the red vector v is normal to, spread 30 "
+            "degrees apart, as far apart as six lines of a plane can be."
         ),
     },
     "samply.Grassmannian": {
