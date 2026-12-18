@@ -132,11 +132,9 @@ on every domain where it makes sense:
 
    samply.poisson_disk(100, samply.Ball(3))
    samply.cvt(500, samply.Sphere(10))
-   samply.sobol(256, samply.Simplex(4))
+   samply.sobol(256, samply.Box(4))
    samply.uniform(20, samply.Grassmannian(5, 2))
-   samply.cvt(40, samply.Sphere(3).orthogonal_to(v))
-
-The names on this page are the plan, not yet the code.
+   samply.cvt(40, samply.Sphere(3).orthogonal_to([1, 1, 1]))
 
 Domains
 ~~~~~~~
