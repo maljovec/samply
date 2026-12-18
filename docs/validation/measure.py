@@ -16,14 +16,21 @@ than measuring again. Each measurement is averaged over many seeds:
   integral by the mean over the points, for a smooth function, ``exp(2 v .
   x)``, and for the indicator of a region holding a quarter of the domain (a
   cap ``v . x > t`` of a ball or sphere, a corner of a box), with ``v`` a
-  random unit vector for each seed. Both integrals are known exactly.
+  random unit vector for each seed. Both integrals are known exactly. On the
+  Grassmannian, the same function and region are of ``q = |B^T v|^2``, the
+  squared length of ``v`` projected onto a subspace with orthonormal basis
+  ``B``, which is Beta(k / 2, (d - k) / 2) for uniform subspaces of rank
+  ``k``: the region is ``q`` above its upper quartile, and the mean of
+  ``exp(2 q)`` is the confluent hypergeometric function 1F1(k / 2; d / 2; 2).
 - ``drift``: the largest Kolmogorov-Smirnov distance between the points'
   projections (onto every axis and a few random directions, and the radius of
-  a ball) and their exact laws for uniform points. It measures how far a
+  a ball; ``q`` for the same directions on the Grassmannian) and their exact
+  laws for uniform points. It measures how far a
   strategy's points are from uniform, such as a CVT pulling away from a
   boundary.
 - ``nearest`` and ``closest``: the mean distance from a point to its nearest
-  neighbor, and the smallest distance between two points.
+  neighbor, and the smallest distance between two points (on the
+  Grassmannian, the chordal distance between subspaces).
 - ``discrepancy``: the centered L2 discrepancy of points in a box.
 """
 
@@ -70,9 +77,17 @@ DOMAINS = {
     "Sphere": samply.Sphere,
     # The periodic box: Poisson disk and CVT without a boundary
     "Torus": lambda d: samply.Box(d, periodic=True),
+    "Grassmannian": lambda d: samply.Grassmannian(d, RANKS[d]),
 }
-# The torus is measured only to compare these with random points
-TORUS_STRATEGIES = {"uniform", "poisson_disk", "cvt"}
+# The torus is measured only to compare these with random points; the
+# Grassmannian has no map from the hypercube, so these are all that apply
+SPACING_STRATEGIES = {"uniform", "poisson_disk", "cvt"}
+# The rank of the subspaces measured in each dimension, as in the tests
+RANKS = {2: 1, 5: 2, 10: 3, 20: 5, 50: 10}
+# The Grassmannian's embedding has d * d coordinates, so spacing subspaces of
+# 50-dimensional space apart takes minutes per seed (256 subspaces of
+# Gr(50, 10): about 15 minutes for Poisson disk, 2 for CVT); these stop at 20
+GRASSMANNIAN_LARGEST = {"poisson_disk": 20, "cvt": 20}
 
 
 def _beta_parameter(kind, d):
@@ -80,8 +95,28 @@ def _beta_parameter(kind, d):
     return (d + 1) / 2 if kind == "Ball" else (d - 1) / 2
 
 
+def _grassmannian_law(d):
+    """``q = |B^T v|^2`` is Beta(k / 2, (d - k) / 2) for uniform subspaces."""
+    return stats.beta(RANKS[d] / 2, (d - RANKS[d]) / 2)
+
+
+def _projected(points, v):
+    """``q = |B^T v|^2`` for each basis ``B``."""
+    return np.sum((points.swapaxes(1, 2) @ v) ** 2, axis=1)
+
+
+def _smooth(kind, points, v):
+    """``exp(2 v . x)``, or ``exp(2 q)`` on the Grassmannian, at each point."""
+    if kind == "Grassmannian":
+        return np.exp(2 * _projected(points, v))
+    return np.exp(2 * points @ v)
+
+
 def _smooth_exact(kind, d, v):
-    """The mean of ``exp(2 v . x)`` over uniform points."""
+    """The mean of ``exp(2 v . x)`` (``exp(2 q)``) over uniform points."""
+    if kind == "Grassmannian":
+        # The moment generating function of Beta(a, b) at 2: 1F1(a; a + b; 2)
+        return float(special.hyp1f1(RANKS[d] / 2, d / 2, 2))
     if kind in ("Box", "Torus"):
         a = 2 * v
         return float(np.prod(np.where(a == 0, 1, np.expm1(a) / np.where(a == 0, 1, a))))
@@ -95,6 +130,8 @@ def _region(kind, d, v, points):
     """Which points lie in a region holding a quarter of the domain."""
     if kind in ("Box", "Torus"):
         return np.all(points < 0.25 ** (1 / d), axis=1)
+    if kind == "Grassmannian":
+        return _projected(points, v) > _grassmannian_law(d).ppf(0.75)
     a = _beta_parameter(kind, d)
     threshold = 2 * stats.beta(a, a).ppf(0.75) - 1
     return points @ v > threshold
@@ -103,6 +140,9 @@ def _region(kind, d, v, points):
 def _drift(kind, d, points, directions):
     if kind in ("Box", "Torus"):
         return max(stats.kstest(c, "uniform").statistic for c in points.T)
+    if kind == "Grassmannian":
+        cdf = _grassmannian_law(d).cdf
+        return max(stats.kstest(_projected(points, u), cdf).statistic for u in directions)
     law = stats.beta(*[_beta_parameter(kind, d)] * 2)
     distances = [stats.kstest((1 + points @ u) / 2, law.cdf).statistic for u in directions]
     if kind == "Ball":
@@ -127,12 +167,15 @@ def _measure(task):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             points = strategy(count, domain, rng=seed)
-        rows["smooth"].append(np.mean(np.exp(2 * points @ v)) - _smooth_exact(kind, d, v))
+        rows["smooth"].append(np.mean(_smooth(kind, points, v)) - _smooth_exact(kind, d, v))
         rows["region"].append(np.mean(_region(kind, d, v, points)) - 0.25)
         rows["drift"].append(_drift(kind, d, points, directions))
-        tree = cKDTree(points, boxsize=1 if kind == "Torus" else None)
-        rows["nearest"].append(tree.query(points, 2)[0][:, 1].mean())
-        rows["closest"].append(tree.query(points, 2)[0][:, 1].min())
+        # Subspaces are compared by the chordal distance, which their
+        # embedding gives as straight-line distance
+        embedded = domain.embed(points) if kind == "Grassmannian" else points
+        tree = cKDTree(embedded, boxsize=1 if kind == "Torus" else None)
+        rows["nearest"].append(tree.query(embedded, 2)[0][:, 1].mean())
+        rows["closest"].append(tree.query(embedded, 2)[0][:, 1].min())
         if kind in ("Box", "Torus"):
             rows["discrepancy"].append(stats.qmc.discrepancy(points, method="CD"))
     summary = {
@@ -158,9 +201,11 @@ def _tasks(domains, strategies):
         for name in strategies:
             if name == "latinized_cvt" and kind != "Box":
                 continue
-            if kind == "Torus" and name not in TORUS_STRATEGIES:
+            if kind in ("Torus", "Grassmannian") and name not in SPACING_STRATEGIES:
                 continue
             for d in DIMENSIONS:
+                if kind == "Grassmannian" and d > GRASSMANNIAN_LARGEST.get(name, d):
+                    continue
                 yield name, kind, d, COUNT, SEEDS
             for count in CONVERGENCE_COUNTS:
                 # The torus only needs to show the trend, not the most points

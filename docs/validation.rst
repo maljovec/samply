@@ -79,14 +79,27 @@ The measurements below average 50 seeds of 256 points each, at 2 to 50
 dimensions. ``docs/validation/measure.py`` makes them; they were last made at
 samply |validation_version|, on |validation_date|.
 
+On the Grassmannian, the dimension is that of the space the subspaces lie in,
+and the subspaces have rank 1, 2, 3, 5 and 10 in 2, 5, 10, 20 and 50
+dimensions. Only :func:`samply.uniform`, :func:`samply.poisson_disk` and
+:func:`samply.cvt` apply there, since it has no map from the hypercube, and
+the last two stop at 20 dimensions: a subspace of 50-dimensional space is
+spaced apart from the others through its projection matrix, with 2,500
+coordinates, and 256 subspaces of rank 10 take about two minutes for CVT and
+fifteen for Poisson disk, for each of the 50 seeds.
+
 Integration error
 -----------------
 
 The integral of a function over the domain, estimated by its mean over the
 points: for the smooth function ``exp(2 v . x)``, and for the indicator of a
 region holding a quarter of the domain (a cap ``v . x > t`` of a ball or
-sphere, a corner of a box), with ``v`` a random unit vector for each seed. Both
-integrals are known exactly. Each line is a strategy's root mean square error
+sphere, a corner of a box), with ``v`` a random unit vector for each seed. On
+the Grassmannian, the same function and region are of ``q = |B^T v|^2``, the
+squared length of ``v`` projected onto the subspace with orthonormal basis
+``B``, which is Beta distributed for uniform subspaces: the mean of ``exp(2
+q)`` and the region where ``q`` is above its upper quartile. Both integrals
+are known exactly. Each line is a strategy's root mean square error
 divided by random points': below the dashed line at 1, it beats random. A
 point marked "below" is smaller than a thousandth: on the circle, 256 Halton
 points are exactly evenly spaced, which integrates a smooth function to
@@ -124,6 +137,10 @@ The same smooth-function errors relative to uniform, by dimension:
 
 .. validation-table:: smooth Sphere
 
+.. rubric:: Grassmannian
+
+.. validation-table:: smooth Grassmannian
+
 How the error shrinks with more points, in 10 dimensions, against the rates
 ``n^(-1/2)``, random points', and ``n^(-1)``:
 
@@ -137,8 +154,9 @@ How the error shrinks with more points, in 10 dimensions, against the rates
 Distance from uniform
 ---------------------
 
-The largest Kolmogorov-Smirnov distance between the points' projections (and a
-ball's radii) and their exact laws for uniform points. Random points sit at a
+The largest Kolmogorov-Smirnov distance between the points' projections (a
+ball's radii, and ``q`` on the Grassmannian) and their exact laws for uniform
+points. Random points sit at a
 floor set by their number alone; a strategy above it is not uniform point by
 point.
 
@@ -153,7 +171,7 @@ Spacing
 -------
 
 The mean distance from a point to its nearest neighbor, relative to random
-points'.
+points'. Subspaces are compared by the chordal distance.
 
 .. plot::
    :caption: Mean nearest-neighbor distance relative to uniform random points,
@@ -219,6 +237,20 @@ and in the periodic box, their points are as uniform as random points' in
 every dimension, they spread points apart, and their errors shrink as points
 are added, though their advantage over random points fades with dimension.
 
+**On the Grassmannian, Poisson disk and CVT are unbiased too, and Poisson
+disk integrates best.** Through 20 dimensions, the distance from uniform of
+both is 0.3 to 0.9 of random points': their subspaces are, if anything, more
+evenly spread than random. Poisson disk's error on the smooth function is
+24-44% of random points', and on the region above the upper quartile 29-78%;
+in 10 dimensions its error shrinks about like ``n^(-0.9)``, to 11% of random
+points' at 1,024 subspaces. CVT's error on the smooth function is 27-61% of
+random points' from five dimensions, but it shrinks less steadily, barely
+changing from 64 to 256 subspaces in 10 dimensions. On the lines of the plane,
+as on the circle, CVT keeps its points apart but integrates no better than
+random points: its points' density still varies around the circle. Both
+spread subspaces apart, with nearest neighbors 80% farther than random
+points' in two dimensions, 27% in five and a few percent from 10.
+
 **Every advantage fades with dimension.** At a fixed 256 points, nearest
 neighbor distances, discrepancy and integration errors all move toward random
 points' as the dimension grows: in 50 dimensions, 256 points are too few for
@@ -230,7 +262,9 @@ ball or sphere in more than a few dimensions, use :func:`samply.sobol` (with a
 power of 2 points) or :func:`samply.halton`. :func:`samply.poisson_disk`
 keeps points apart without bias in any domain, though its edge over random
 points fades with dimension. Keep :func:`samply.cvt` for a box or ball in a
-few dimensions, or for the sphere and the periodic box in any number.
+few dimensions, or for the sphere and the periodic box in any number. For
+subspaces, :func:`samply.poisson_disk` integrates best of the strategies that
+apply, in the dimensions measured.
 
 **Cost.** :func:`samply.poisson_disk` slows with many points in higher
 dimensions on a domain without a boundary, where most candidates are each
