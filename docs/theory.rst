@@ -134,9 +134,7 @@ on every domain where it makes sense:
    samply.cvt(500, samply.Sphere(10))
    samply.sobol(256, samply.Simplex(4))
    samply.uniform(20, samply.Grassmannian(5, 2))
-   samply.cvt(40, samply.Sphere(3).orthogonal_to(v))
-
-The names on this page are the plan, not yet the code.
+   samply.cvt(40, samply.Sphere(3).orthogonal_to([1, 1, 1]))
 
 Domains
 ~~~~~~~
@@ -167,9 +165,8 @@ answers them is a domain, so new domains need no changes to samply.
      - A map from the unit cube into the domain that keeps uniform points
        uniform
 
-samply 1.0 has four primitive domains, ``Box``, ``Ball``, ``Sphere`` and
-``Grassmannian`` (a ``Simplex`` is planned), and two ways to build new domains
-from them:
+samply has five primitive domains, ``Box``, ``Ball``, ``Sphere``, ``Simplex``
+and ``Grassmannian``, and two ways to build new domains from them:
 
 * ``domain.orthogonal_to(vector)`` keeps only the part of a ball or sphere
   orthogonal to a vector: the ball or directions of a hyperplane;

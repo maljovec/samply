@@ -17,6 +17,8 @@ Choosing a domain
   :class:`~samply.Ball`; an ellipsoid is ``Ball(d).transform(matrix)``.
 * A point is a direction, such as a search direction or a viewpoint:
   :class:`~samply.Sphere`, the unit vectors.
+* A point is a mixture, such as the proportions of the ingredients of an
+  alloy or the shares of a budget: :class:`~samply.Simplex`.
 * A point is a subspace, such as a plane to project data onto:
   :class:`~samply.Grassmannian`.
 * A point must keep its component along a vector, such as a step along a level

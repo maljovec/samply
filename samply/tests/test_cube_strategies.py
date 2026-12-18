@@ -5,7 +5,7 @@ import pytest
 from scipy.stats import qmc
 
 import samply
-from samply.domains import Ball, Box, Sphere
+from samply.domains import Ball, Box, Simplex, Sphere
 
 DOMAINS = [
     Box(1),
@@ -18,6 +18,8 @@ DOMAINS = [
     Ball(3).orthogonal_to([1, 1, 1]),
     Sphere(3).orthogonal_to([0, 0, 1]),
     Box(2).transform([[2, 1], [0, 1]], [1, 1]),
+    Simplex(2),
+    Simplex(4),
 ]
 STRATEGIES = [samply.lhs, samply.halton, samply.sobol]
 
@@ -30,7 +32,7 @@ def test_strategies_return_count_points_of_the_domain(strategy, domain, count):
     points = strategy(count, domain, rng=0)
     assert points.shape == (count, domain.dimension)
     assert points.dtype == np.float64
-    np.testing.assert_allclose(domain.project(points), points)
+    np.testing.assert_allclose(domain.project(domain.embed(points)), points, atol=1e-12)
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)

@@ -6,6 +6,7 @@ questions, so they work on every domain, including ones defined outside
 samply: any object with the members of :class:`Domain` is a domain.
 """
 
+import functools
 import math
 import operator
 from dataclasses import dataclass
@@ -346,6 +347,100 @@ class Sphere:
         other map would crowd the points of a uniform sample where it squeezes
         the sphere. See :class:`Transformed`."""
         return Transformed(self, matrix, offset)
+
+
+@dataclass(frozen=True)
+class Simplex:
+    """The mixtures: points whose coordinates are nonnegative and sum to 1.
+
+    A point of the simplex is a mixture, or composition: how much of each of
+    ``dimension`` ingredients, as fractions of the whole, like the shares of
+    a budget or the proportions of an alloy. It is also a point's barycentric
+    coordinates in a triangle, tetrahedron or their higher analogues: the
+    weights that average the corners into it. ``Simplex(3)``, three
+    ingredients, is a triangle, since the third share follows from the first
+    two.
+
+    Distance is straight-line distance between mixtures. ``embed`` gives each
+    mixture's coordinates in the flat ``dimension - 1``-dimensional space the
+    simplex lies in, where distances are the same, so a strategy can tell
+    which points lie near the simplex's faces.
+
+    Parameters
+    ----------
+    dimension : int
+        The number of coordinates of each point, at least 2.
+
+    Raises
+    ------
+    ValueError
+        If ``dimension`` is less than 2.
+    """
+
+    dimension: int
+
+    def __post_init__(self):
+        _check_dimension(self.dimension)
+        if self.dimension < 2:
+            raise ValueError("A simplex needs at least two coordinates.")
+
+    @property
+    def manifold_dimension(self) -> int:
+        return self.dimension - 1
+
+    @property
+    def volume(self) -> float:
+        """The volume in its own dimension: ``sqrt(d) / (d - 1)!``."""
+        d = self.dimension
+        return math.sqrt(d) / math.factorial(d - 1)
+
+    @property
+    def period(self) -> float | None:
+        return None
+
+    def uniform(self, count: int, rng: np.random.Generator) -> npt.NDArray[np.float64]:
+        """Draw uniform mixtures: Dirichlet distributed, with every parameter 1."""
+        return rng.dirichlet(np.ones(self.dimension), size=count)
+
+    def embed(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Each mixture's coordinates in the plane the simplex lies in, about its
+        center."""
+        points = np.asarray(points, dtype=float)
+        return (points - 1 / self.dimension) @ _simplex_basis(self.dimension)
+
+    def project(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """The nearest mixtures to embedded points: each carried back into the
+        plane of the simplex, then onto the simplex itself (Duchi, Shalev-Shwartz,
+        Singer and Chandra, "Efficient projections onto the l1-ball for learning
+        in high dimensions", ICML 2008)."""
+        basis = _simplex_basis(self.dimension)
+        points = np.asarray(points, dtype=float) @ basis.T + 1 / self.dimension
+        # Lower every coordinate by the same amount, theta, clipping at 0, so
+        # that what is left sums to 1
+        descending = -np.sort(-points, axis=1)
+        sums = np.cumsum(descending, axis=1) - 1
+        counts = np.arange(1, self.dimension + 1)
+        kept = descending - sums / counts > 0
+        last = self.dimension - 1 - np.argmax(kept[:, ::-1], axis=1)
+        theta = sums[np.arange(len(points)), last] / (last + 1)
+        return np.maximum(points - theta[:, None], 0)
+
+    def from_cube(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Carry points of the ``dimension - 1``-dimensional unit hypercube into
+        the simplex, keeping volume: the gaps between a point's sorted
+        coordinates, with 0 and 1 added at the ends, are a uniform mixture
+        when the coordinates are uniform. The map squeezes the hypercube most
+        near the simplex's corners."""
+        points = np.sort(np.asarray(points, dtype=float), axis=1)
+        ends = np.ones((len(points), 1))
+        return np.diff(np.hstack([0 * ends, points, ends]), axis=1)
+
+
+@functools.cache
+def _simplex_basis(dimension: int) -> npt.NDArray[np.float64]:
+    """An orthonormal basis, as columns, of the plane where coordinates sum to
+    0."""
+    return _orthogonal_basis(np.ones(dimension), dimension)
 
 
 def _direction_from_cube(

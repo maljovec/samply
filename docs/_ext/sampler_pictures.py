@@ -45,6 +45,7 @@ SHADING_CMAP = "Oranges"
 SHADING_RESOLUTION = 400
 SQUARE_SCALE = 0.2
 DISK_SCALE = 0.3
+TRIANGLE_SCALE = 0.2
 CIRCLE_SCALE = 20  # degrees
 
 
@@ -60,6 +61,38 @@ def _circle(ax):
     ax.add_patch(plt.Circle((0, 0), 1, fill=False, color="0.7", lw=0.8))
     ax.set_xlim(-1.15, 1.15)
     ax.set_ylim(-1.15, 1.15)
+
+
+# The corners of Simplex(3), drawn true to size: an equilateral triangle of
+# side sqrt(2), so distances in the picture are distances between mixtures
+TRIANGLE = np.array([[0, 0], [np.sqrt(2), 0], [np.sqrt(2) / 2, np.sqrt(6) / 2]])
+
+
+def _triangle(ax, labels=True):
+    """Frame the triangle of three-ingredient mixtures, with each corner
+    labeled by its mixture."""
+    ax.add_patch(plt.Polygon(TRIANGLE, fill=False, color="0.7", lw=0.8))
+    if labels:
+        for corner, label, offset in zip(
+            TRIANGLE,
+            ["(1, 0, 0)", "(0, 1, 0)", "(0, 0, 1)"],
+            [(-6, -12), (6, -12), (0, 8)],
+            strict=True,
+        ):
+            ax.annotate(
+                label, corner, xytext=offset, textcoords="offset points",
+                ha="center", fontsize="small", color="0.4",
+            )
+    ax.set_xlim(-0.3, np.sqrt(2) + 0.3)
+    ax.set_ylim(-0.2, np.sqrt(6) / 2 + 0.2)
+    # Coordinates of the drawing mean nothing; the corners say where it is
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+
+def _on_triangle(mixtures):
+    """Where mixtures of three ingredients lie in the drawn triangle."""
+    return np.asarray(mixtures) @ TRIANGLE
 
 
 def _scatter(ax, points, size=8):
@@ -133,6 +166,33 @@ def _square_design(ax, points, size=14):
     _square(ax)
     _shade_square(ax, points)
     _scatter(ax, points, size)
+
+
+def _shade_triangle(ax, mixtures):
+    """Shade the triangle by the distance to the nearest of ``mixtures``."""
+    low, high = -0.05, np.sqrt(2) + 0.05
+    x, y = np.meshgrid(*[np.linspace(low, high, SHADING_RESOLUTION)] * 2)
+    distances = cKDTree(_on_triangle(mixtures)).query(np.c_[x.ravel(), y.ravel()])[0]
+    mesh = _shade(
+        ax, x, y, distances.reshape(x.shape), TRIANGLE_SCALE, "distance to nearest point"
+    )
+    mesh.set_clip_path(plt.Polygon(TRIANGLE, transform=ax.transData))
+
+
+def _triangle_design(ax, mixtures, size=14):
+    _triangle(ax)
+    _shade_triangle(ax, mixtures)
+    _scatter(ax, _on_triangle(mixtures), size)
+
+
+def _mixture_examples(ax, mixtures):
+    """Label a few mixtures where they lie in the triangle."""
+    _triangle(ax)
+    placed = _on_triangle(mixtures)
+    ax.scatter(*placed.T, s=40, color="C0", zorder=3)
+    for mixture, point in zip(mixtures, placed, strict=True):
+        label = "(" + ", ".join(f"{share:g}" for share in mixture) + ")"
+        ax.annotate(label, point, xytext=(6, 4), textcoords="offset points")
 
 
 def _disk_design(ax, points, size=14):
@@ -347,6 +407,12 @@ def _domain_panels(count=COUNT, directions=DIRECTIONS):
             samply.Sphere(2),
             _circle_design,
         ),
+        (
+            f"Simplex(3): {count} mixtures",
+            count,
+            samply.Simplex(3),
+            _triangle_design,
+        ),
     ]
 
 
@@ -354,8 +420,8 @@ PICTURES = {
     "samply.uniform": {
         "panels": _domain_panels(),
         "caption": (
-            "Uniform random points in the unit square, the unit disk and on the "
-            "unit circle. The shading is the distance to the nearest point, on "
+            "Uniform random points in the unit square, the unit disk, on the unit "
+            "circle and in the triangle of three-ingredient mixtures. The shading is the distance to the nearest point, on "
             "the same scale as every other picture of that domain: dark patches "
             "are holes."
         ),
@@ -363,8 +429,8 @@ PICTURES = {
     "samply.poisson_disk": {
         "panels": _domain_panels(),
         "caption": (
-            "Poisson disk sample elimination in the unit square, the unit disk "
-            "and on the unit circle: random, but no two points close together. "
+            "Poisson disk sample elimination in the unit square, the unit disk, on "
+            "the unit circle and in the triangle of mixtures: random, but no two points close together. "
             "The shading is the distance to the nearest point, on the same scale "
             "as every other picture of that domain: dark patches are holes."
         ),
@@ -372,8 +438,8 @@ PICTURES = {
     "samply.cvt": {
         "panels": _domain_panels(),
         "caption": (
-            "Centroidal Voronoi tessellations of the unit square, the unit disk "
-            "and the unit circle. The shading is the distance to the nearest "
+            "Centroidal Voronoi tessellations of the unit square, the unit disk, "
+            "the unit circle and the triangle of mixtures. The shading is the distance to the nearest "
             "point, on the same scale as every other picture of that domain: "
             "dark patches are holes."
         ),
@@ -381,8 +447,8 @@ PICTURES = {
     "samply.lhs": {
         "panels": _domain_panels(),
         "caption": (
-            "Latin hypercubes carried into the unit square, the unit disk and "
-            "onto the unit circle. In the square each of the 64 rows and columns "
+            "Latin hypercubes carried into the unit square, the unit disk, onto "
+            "the unit circle and into the triangle of mixtures. In the square each of the 64 rows and columns "
             "holds one point; the disk stratifies its area within each radius "
             "and its angle instead. The shading is the distance to the nearest "
             "point, on the same scale as every other picture of that domain: "
@@ -393,7 +459,8 @@ PICTURES = {
         "panels": _domain_panels(),
         "caption": (
             "The first points of a generalized Halton sequence, carried into the "
-            "unit square, the unit disk and onto the unit circle. The shading is "
+            "unit square, the unit disk, onto the unit circle and into the "
+            "triangle of mixtures. The shading is "
             "the distance to the nearest point, on the same scale as every other "
             "picture of that domain: dark patches are holes."
         ),
@@ -402,8 +469,8 @@ PICTURES = {
         "panels": _domain_panels(directions=32),
         "caption": (
             "The first points of a scrambled Sobol' sequence, carried into the "
-            "unit square, the unit disk and onto the unit circle, each a power "
-            "of 2. The shading is the distance to the nearest point, on the "
+            "unit square, the unit disk, onto the unit circle and into the "
+            "triangle of mixtures, each a power of 2. The shading is the distance to the nearest point, on the "
             "same scale as every other picture of that domain: dark patches are "
             "holes."
         ),
@@ -426,6 +493,19 @@ PICTURES = {
             "grid(Box(2), per_axis=8): 64 points on a regular grid over the unit "
             "square. The shading is the distance to the nearest point, on the "
             "same scale as every other picture of the square."
+        ),
+    },
+    "samply.Simplex": {
+        "call": lambda f: np.array(
+            [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0.6, 0.3, 0.1], [0.1, 0.2, 0.7]]
+        ).round(2),
+        "frame": _mixture_examples,
+        "caption": (
+            "Simplex(3), the mixtures of three ingredients, as a triangle. Each "
+            "corner is all of one ingredient; the center is equal parts of all "
+            "three; a point on an edge leaves out the ingredient of the opposite "
+            "corner. Each point's mixture is also its barycentric coordinates: the "
+            "weights that average the corners into it."
         ),
     },
     "samply.Grassmannian": {

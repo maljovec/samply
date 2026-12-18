@@ -37,6 +37,9 @@ Domains
 .. autoclass:: samply.Sphere
     :members:
 
+.. autoclass:: samply.Simplex
+    :members:
+
 .. autoclass:: samply.Grassmannian
     :members:
 
