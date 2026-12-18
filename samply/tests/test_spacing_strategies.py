@@ -217,22 +217,59 @@ def test_max_poisson_disk_radius_in_2d_and_3d():
     )
 
 
-@pytest.mark.parametrize("dimension", [1, 4, 5, 6, 7, 10, 20])
-def test_max_poisson_disk_radius_fills_the_volume_with_hyperspheres(dimension):
-    # Equation 3 of the paper: count hyperspheres of this radius have the
-    # domain's volume
+def test_max_poisson_disk_radius_tiles_a_line():
+    # 100 segments of length 2r fill the unit interval
+    np.testing.assert_allclose(_poisson_disk.max_radius(100, 1), 1 / 200)
+
+
+@pytest.mark.parametrize("dimension", [4, 5, 6, 7, 10, 20])
+def test_max_poisson_disk_radius_packs_hyperspheres_at_the_minkowski_density(
+    dimension,
+):
+    # count hyperspheres of this radius fill 2^(1 - d) of the domain's volume
     radius = _poisson_disk.max_radius(100, dimension)
     ball = math.pi ** (dimension / 2) / math.gamma(dimension / 2 + 1)
-    np.testing.assert_allclose(100 * ball * radius**dimension, 1)
+    np.testing.assert_allclose(100 * ball * radius**dimension, 2.0 ** (1 - dimension))
+
+
+def test_coverage_is_smaller_near_a_boundary():
+    # Half of a neighborhood centered on a face of the box lies outside it,
+    # and three quarters of one centered on an edge of the square
+    def inside(points):
+        return np.all((points >= 0) & (points <= 1), axis=1)
+
+    def weigh(offsets):
+        return np.ones(offsets.shape[:-1])
+
+    coverage = _poisson_disk._coverage(
+        np.array([[0.5, 0.5], [0.0, 0.5], [0.0, 0.0]]), inside, weigh, 0.1
+    )
+    np.testing.assert_allclose(coverage, [1.0, 0.5, 0.25], atol=0.02)
+
+
+def test_poisson_disk_corrects_a_transformed_box_for_its_boundary():
+    # A long, thin box: without the correction its long faces would crowd
+    domain = Box(2).transform(np.diag([4.0, 0.5]))
+    points = np.concatenate([samply.poisson_disk(400, domain, rng=s) for s in range(5)])
+    near_faces = np.mean((points[:, 1] < 0.05) | (points[:, 1] > 0.45))
+    assert near_faces < 0.25
 
 
 @pytest.mark.parametrize(("count", "dimension"), [(300, 2), (300, 3), (200, 6)])
 def test_poisson_disk_is_the_same_without_storing_pairs(count, dimension, monkeypatch):
+    # Both ways of weighing neighbors add the same weights, but in a different
+    # order, so rounding can break a near-tie differently and keep a few
+    # different points, equally well spaced
     domain = Box(dimension, periodic=True)
     stored = samply.poisson_disk(count, domain, rng=1)
     monkeypatch.setattr(_poisson_disk, "MAX_STORED_PAIRS", 0)
     monkeypatch.setattr(_poisson_disk, "MAX_NEIGHBORS", 0)
-    np.testing.assert_array_equal(samply.poisson_disk(count, domain, rng=1), stored)
+    recomputed = samply.poisson_disk(count, domain, rng=1)
+    shared = (stored[:, None, :] == recomputed[None, :, :]).all(axis=-1).any(axis=1)
+    assert shared.mean() > 0.75
+    assert _periodic_closest_pair(recomputed) == pytest.approx(
+        _periodic_closest_pair(stored), rel=0.1
+    )
 
 
 def test_poisson_disk_memory_does_not_grow_with_pairs():
@@ -306,3 +343,11 @@ def test_cvt_spaces_many_points_evenly(domain):
     points = samply.cvt(2000, domain, rng=0)
     distances = KDTree(points).query(points, 2)[0][:, 1]
     assert distances.min() / distances.mean() > 0.65
+
+
+def test_poisson_disk_needs_no_project_to_space_points():
+    # Without project, a domain gets no boundary correction, but its points
+    # are still spaced
+    points = samply.poisson_disk(20, _Unprojectable(), rng=0)  # ty: ignore[invalid-argument-type]
+    assert points.shape == (20, 1)
+    assert np.min(pdist(points)) > np.min(pdist(samply.uniform(20, Box(1), rng=0)))
