@@ -47,7 +47,7 @@ from scipy import special, stats
 
 import samply
 from samply import domains
-from samply.domains import Ball, Box, Grassmannian, Simplex, Sphere
+from samply.domains import Ball, Box, Grassmannian, Simplex, Sphere, Stiefel
 
 DIMENSIONS = [2, 5, 10, 20, 50]
 COUNT = 2**14
@@ -369,3 +369,45 @@ def test_checks_catch_normalized_uniform_mixtures(dimension, monkeypatch):
     monkeypatch.setattr(Simplex, "from_cube", normalized)
     with pytest.raises(AssertionError):
         _check_simplex(samply.sobol(COUNT, Simplex(dimension), rng=0))
+
+
+# Frames: their span follows the subspaces' laws, and each vector is a uniform
+# direction
+FRAMES = [(3, 1), (3, 2), (5, 2), (10, 3), (20, 3)]
+
+
+def _check_frames(frames):
+    _check_subspaces(frames)
+    for j in range(frames.shape[2]):
+        _check_sphere(np.ascontiguousarray(frames[:, :, j]))
+
+
+@pytest.mark.parametrize(("dimension", "rank"), [*FRAMES, (50, 5)])
+@pytest.mark.parametrize("strategy", [samply.uniform, samply.lhs, samply.halton])
+def test_exact_strategies_are_uniform_on_frames(strategy, dimension, rank):
+    _check_frames(strategy(COUNT, Stiefel(dimension, rank), rng=0))
+
+
+@pytest.mark.parametrize(("dimension", "rank"), [(3, 1), (3, 2), (5, 2), (10, 3)])
+def test_sobol_is_uniform_on_frames(dimension, rank):
+    # Frames in more dimensions map from fifty or more hypercube coordinates,
+    # where a few pairs of Sobol' coordinates are poorly balanced: its averages
+    # stay unbiased, but those depending on such pairs scatter more than these
+    # checks allow for random points
+    _check_frames(samply.sobol(COUNT, Stiefel(dimension, rank), rng=0))
+
+
+@pytest.mark.parametrize(("dimension", "rank"), [(3, 1), (3, 2), (5, 2)])
+@pytest.mark.parametrize("strategy", SPACED)
+def test_spaced_frames_are_uniform(strategy, dimension, rank):
+    _check_frames(strategy(SPACED_COUNT, Stiefel(dimension, rank), rng=0))
+
+
+def test_checks_catch_frames_whose_second_vector_leans():
+    # Orthonormalizing a second vector stretched along the first axis leaves
+    # the span uniform but leans the second vector
+    gaussian = np.random.default_rng(2).normal(size=(COUNT, 10, 2))
+    gaussian[:, 0, 1] *= 1.1
+    frames = np.linalg.qr(gaussian)[0]
+    with pytest.raises(AssertionError):
+        _check_frames(frames)

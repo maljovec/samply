@@ -457,9 +457,14 @@ def sobol(
 
     Sobol' points are most evenly spread when ``count`` is a power of 2 (64,
     128, 256, ...); other counts lose part of that balance, and SciPy warns
-    about them. Domains other than a :class:`~samply.domains.Box` carry the
-    points in with ``domain.from_cube``, which keeps volume but not
-    distances, so they keep the sequence's evenness only approximately.
+    about them. In fifty or more hypercube coordinates, as frames of
+    :class:`~samply.domains.Stiefel` need in higher dimensions, a few pairs of
+    coordinates are poorly balanced, so averages that depend on those pairs
+    scatter several times more than over random points, though they stay
+    unbiased; :func:`halton` does not show this. Domains other than a
+    :class:`~samply.domains.Box` carry the points in with
+    ``domain.from_cube``, which keeps volume but not distances, so they keep
+    the sequence's evenness only approximately.
 
     Parameters
     ----------

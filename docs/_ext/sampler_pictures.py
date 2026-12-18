@@ -342,6 +342,18 @@ def _lines_with_normal(ax, bases):
     _three_d_frame(ax, view=(15, -30))
 
 
+def _frames(ax, frames):
+    """Draw frames of 3-D space as arrows from the origin, each frame in its
+    own color: its first vector thick, its second thin."""
+    for frame, color in zip(frames, SUBSPACE_COLORS, strict=False):
+        for vector, width, alpha in zip(frame.T, (3, 1.5), (1, 0.7), strict=False):
+            ax.quiver(
+                0, 0, 0, *vector, color=color, lw=width, alpha=alpha,
+                arrow_length_ratio=0.15,
+            )
+    _three_d_frame(ax)
+
+
 def _projections(fig):
     """One dataset seen through a few random planes."""
     rng = np.random.default_rng(SEED)
@@ -534,6 +546,17 @@ PICTURES = {
             "cvt(6, Grassmannian(3, 1).orthogonal_to(v)): six lines through the "
             "origin, all in the plane the red vector v is normal to, spread 30 "
             "degrees apart, as far apart as six lines of a plane can be."
+        ),
+    },
+    "samply.Stiefel": {
+        "call": lambda f: samply.uniform(4, f(3, 2), rng=SEED),
+        "frame": _frames,
+        "three_d": True,
+        "caption": (
+            "uniform(4, Stiefel(3, 2)): four random frames of two orthonormal "
+            "vectors in 3-D, each in its own color, its first vector thick and its "
+            "second thin. Unlike subspaces, swapping the two vectors or flipping "
+            "one gives a different frame."
         ),
     },
     "samply.Grassmannian": {

@@ -752,3 +752,122 @@ class Grassmannian:
         subspaces stay uniform; this is for subspaces already restricted, as by
         :meth:`orthogonal_to`. See :class:`Transformed`."""
         return Transformed(self, matrix)
+
+
+@dataclass(frozen=True)
+class Stiefel:
+    """The frames: every ordered set of ``rank`` orthonormal vectors of
+    ``dimension``-dimensional space.
+
+    Each point is a frame, returned as an array of shape ``(dimension, rank)``
+    whose columns are the vectors in order. Unlike a :class:`Grassmannian`,
+    which keeps only the subspace the vectors span, a frame's axes and their
+    order matter: ``Stiefel(3, 3)`` holds every orientation of a rigid body,
+    reflected or not, and ``Stiefel(d, 1)`` is the directions of
+    :class:`Sphere`.
+
+    Distance is the Frobenius distance between frames, the straight-line
+    distance between their entries, which ``embed`` gives by flattening them.
+
+    Parameters
+    ----------
+    dimension : int
+        The dimension of the space the frames lie in, at least 1.
+    rank : int
+        The number of vectors in each frame, from 1 to ``dimension``.
+
+    Raises
+    ------
+    ValueError
+        If ``dimension`` is less than 1 or ``rank`` is not from 1 to
+        ``dimension``.
+    """
+
+    dimension: int
+    rank: int
+
+    def __post_init__(self):
+        _check_dimension(self.dimension)
+        if isinstance(self.rank, bool):
+            raise TypeError("rank must be an integer.")
+        if not 1 <= operator.index(self.rank) <= self.dimension:
+            raise ValueError("rank must be from 1 to dimension.")
+
+    @property
+    def manifold_dimension(self) -> int:
+        d, k = self.dimension, self.rank
+        return d * k - k * (k + 1) // 2
+
+    @property
+    def volume(self) -> float:
+        """The volume under the Frobenius distance: the product of the areas of
+        the spheres each vector is drawn from, with each rotation within the
+        frame's span counting ``sqrt(2)`` times its angle."""
+        d, k = self.dimension, self.rank
+        spheres = math.prod(_sphere_area(i - 1) for i in range(d - k + 1, d + 1))
+        return spheres * 2 ** (k * (k - 1) / 4)
+
+    @property
+    def period(self) -> float | None:
+        return None
+
+    def uniform(self, count: int, rng: np.random.Generator) -> npt.NDArray[np.float64]:
+        """Draw uniform frames: ``rank`` normally distributed vectors,
+        orthonormalized in order by a QR factorization."""
+        gaussian = rng.normal(size=(count, self.dimension, self.rank))
+        frames, triangles = np.linalg.qr(gaussian)
+        # QR leaves each vector's sign to rounding; matching it to the
+        # triangle's diagonal makes the frame uniform
+        signs = np.sign(np.diagonal(triangles, axis1=1, axis2=2))
+        return frames * np.where(signs == 0, 1.0, signs)[:, None, :]
+
+    def embed(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Each frame's entries, flattened."""
+        frames = np.asarray(points, dtype=float)
+        return frames.reshape(len(frames), -1)
+
+    def project(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """The nearest frames to embedded points: each matrix's polar factor,
+        ``U V^T`` from its singular value decomposition ``U S V^T``."""
+        matrices = np.asarray(points, dtype=float).reshape(
+            -1, self.dimension, self.rank
+        )
+        left, _, right = np.linalg.svd(matrices, full_matrices=False)
+        return left @ right
+
+    @property
+    def from_cube(self):
+        """Carry points of the unit hypercube to frames, keeping uniform points
+        uniform: each vector is a direction of the space orthogonal to the
+        vectors before it, from :meth:`Sphere.from_cube`, carried there by a
+        Householder reflection. Square frames, ``rank`` equal to
+        ``dimension``, have no ``from_cube``, since their last vector is fixed
+        up to a sign that no coordinate of the hypercube can choose."""
+        if self.rank == self.dimension:
+            raise AttributeError(
+                f"Stiefel({self.dimension}, {self.rank}) has no from_cube: its "
+                "last vector is fixed up to a sign"
+            )
+        return self._from_cube
+
+    def _from_cube(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        points = np.asarray(points, dtype=float)
+        count, d = len(points), self.dimension
+        # The columns of rest span what the vectors so far leave free
+        rest = np.broadcast_to(np.eye(d), (count, d, d)).copy()
+        start = 0
+        for i in range(self.rank):
+            m = d - i
+            u = points[:, start : start + m - 1]
+            start += m - 1
+            direction = _direction_from_cube(u, m) if m > 1 else np.ones((count, 1))
+            # Reflect the free space's first axis onto the direction, so the
+            # reflection's other axes span what remains free
+            mirrors = direction - np.eye(m)[0]
+            lengths = np.linalg.norm(mirrors, axis=1, keepdims=True)
+            mirrors = np.divide(
+                mirrors, lengths, out=np.zeros_like(mirrors), where=lengths > 1e-12
+            )
+            reflections = np.eye(m) - 2 * mirrors[:, :, None] * mirrors[:, None, :]
+            rest[:, :, i:] = rest[:, :, i:] @ reflections
+        return rest[:, :, : self.rank]

@@ -165,8 +165,8 @@ answers them is a domain, so new domains need no changes to samply.
      - A map from the unit cube into the domain that keeps uniform points
        uniform
 
-samply has five primitive domains, ``Box``, ``Ball``, ``Sphere``, ``Simplex``
-and ``Grassmannian``, and two ways to build new domains from them:
+samply has six primitive domains, ``Box``, ``Ball``, ``Sphere``, ``Simplex``,
+``Grassmannian`` and ``Stiefel``, and two ways to build new domains from them:
 
 * ``domain.orthogonal_to(vector)`` keeps only the part of a ball, sphere or
   Grassmannian orthogonal to a vector: the ball, directions or subspaces of a

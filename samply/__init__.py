@@ -8,6 +8,7 @@ from .domains import (
     Grassmannian,
     Simplex,
     Sphere,
+    Stiefel,
     Transformed,
 )
 from .strategies import (
@@ -28,6 +29,7 @@ __all__ = [
     "Grassmannian",
     "Simplex",
     "Sphere",
+    "Stiefel",
     "Transformed",
     "cvt",
     "datasets",

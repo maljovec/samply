@@ -43,6 +43,9 @@ Domains
 .. autoclass:: samply.Grassmannian
     :members:
 
+.. autoclass:: samply.Stiefel
+    :members:
+
 .. autoclass:: samply.Transformed
     :members:
 

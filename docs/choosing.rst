@@ -21,6 +21,8 @@ Choosing a domain
   alloy or the shares of a budget: :class:`~samply.Simplex`.
 * A point is a subspace, such as a plane to project data onto:
   :class:`~samply.Grassmannian`.
+* A point is a frame, whose axes and their order matter, such as an
+  orientation: :class:`~samply.Stiefel`.
 * A point must keep its component along a vector, such as a step along a level
   set: ``Ball(d).orthogonal_to(vector)`` or ``Sphere(d).orthogonal_to(vector)``.
 

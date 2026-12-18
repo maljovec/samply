@@ -62,6 +62,7 @@ Domains:
 * ``Sphere`` - the unit vectors, or directions
 * ``Simplex`` - mixtures, whose shares are nonnegative and sum to 1
 * ``Grassmannian`` - the k-dimensional subspaces through the origin
+* ``Stiefel`` - ordered frames of k orthonormal vectors, such as orientations
 * ``orthogonal_to(vector)`` - the ball or directions of the hyperplane a vector
   is normal to
 
