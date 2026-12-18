@@ -203,9 +203,10 @@ returns an array of ``count`` points, shaped ``(count, dimension)``, or
      - A ``Box``: both are defined by the cube's coordinates
 
 When a domain cannot answer what a strategy needs, the strategy raises a
-``TypeError`` naming what is missing. For example, the Grassmannian has no map
-from the cube, since how best to spread a low-discrepancy sequence over
-subspaces is an open question, so ``sobol`` on it is an error.
+``TypeError`` naming what is missing. For example, the Grassmannian has a map
+from the cube only for lines and hyperplanes, since how best to spread a
+low-discrepancy sequence over subspaces of other ranks is an open question, so
+``sobol`` on those is an error.
 
 Randomness and density
 ~~~~~~~~~~~~~~~~~~~~~~

@@ -373,11 +373,11 @@ def _closest_angle(bases):
 
 
 def _subspace_strategies(fig):
-    """Uniform, Poisson disk and CVT on lines of the plane and planes of 3-D
-    space."""
-    strategies = [samply.uniform, samply.poisson_disk, samply.cvt]
+    """Uniform, Sobol', Poisson disk and CVT on lines of the plane and planes
+    of 3-D space."""
+    strategies = [samply.uniform, samply.sobol, samply.poisson_disk, samply.cvt]
     for j, strategy in enumerate(strategies):
-        ax = fig.add_subplot(2, 3, j + 1)
+        ax = fig.add_subplot(2, 4, j + 1)
         ax.set_aspect("equal")
         lines = strategy(12, samply.Grassmannian(2, 1), rng=SEED)
         _lines_with_bases(ax, lines)
@@ -385,7 +385,7 @@ def _subspace_strategies(fig):
             f"{strategy.__name__}: 12 lines, closest {_closest_angle(lines):.0f}°",
             fontsize="medium",
         )
-        ax = fig.add_subplot(2, 3, j + 4, projection="3d")
+        ax = fig.add_subplot(2, 4, j + 5, projection="3d")
         planes = strategy(6, samply.Grassmannian(3, 2), rng=SEED)
         _planes_with_bases(ax, planes, arrows=False, alpha=0.06)
         ax.set_axis_off()
@@ -806,9 +806,10 @@ SUPPORTING = {
     },
         {
         "draw": _subspace_strategies,
-        "figsize": (11, 7.6),
+        "figsize": (14.5, 7.6),
         "caption": (
-            "uniform, poisson_disk and cvt on 12 lines of the plane (top) and 6 "
+            "uniform, sobol, poisson_disk and cvt on 12 lines of the plane (top) "
+            "and 6 "
             "planes of 3-D space (bottom), each titled with the angle between its "
             "closest pair, and ringed by the angle to the nearest line, on one "
             "scale for every circle picture: dark arcs are gaps. Random subspaces bunch up; Poisson disk sample "
