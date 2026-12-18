@@ -1,7 +1,15 @@
 import importlib.metadata
 
 from . import datasets, domains, strategies
-from .domains import Ball, Box, Domain, Grassmannian, Sphere, Transformed
+from .domains import (
+    Ball,
+    Box,
+    Domain,
+    Grassmannian,
+    Simplex,
+    Sphere,
+    Transformed,
+)
 from .strategies import (
     cvt,
     grid,
@@ -18,6 +26,7 @@ __all__ = [
     "Box",
     "Domain",
     "Grassmannian",
+    "Simplex",
     "Sphere",
     "Transformed",
     "cvt",

@@ -5,7 +5,15 @@ import pytest
 from scipy import stats
 
 import samply
-from samply.domains import Ball, Box, Domain, Grassmannian, Sphere, Transformed
+from samply.domains import (
+    Ball,
+    Box,
+    Domain,
+    Grassmannian,
+    Simplex,
+    Sphere,
+    Transformed,
+)
 
 DOMAINS = [
     Box(1),
@@ -15,6 +23,8 @@ DOMAINS = [
     Ball(4),
     Sphere(1),
     Sphere(3),
+    Simplex(2),
+    Simplex(4),
 ]
 
 # ty checks that each domain follows the contract, member by member; the
@@ -23,6 +33,7 @@ _box: Domain = Box(1)
 _ball: Domain = Ball(1)
 _sphere: Domain = Sphere(1)
 _grassmannian: Domain = Grassmannian(3, 1)
+_simplex: Domain = Simplex(3)
 _transformed: Domain = Ball(3).orthogonal_to([1, 0, 0])
 
 
@@ -77,7 +88,9 @@ def test_only_a_periodic_box_has_a_period():
     assert Sphere(2).period is None
 
 
-@pytest.mark.parametrize("domain", DOMAINS, ids=repr)
+@pytest.mark.parametrize(
+    "domain", [d for d in DOMAINS if not isinstance(d, Simplex)], ids=repr
+)
 def test_embed_keeps_coordinates(domain):
     points = domain.uniform(5, np.random.default_rng(0))
     np.testing.assert_array_equal(domain.embed(points), points)
@@ -140,7 +153,7 @@ def test_uniform_returns_count_points_of_the_domain(domain, count):
     points = samply.uniform(count, domain, rng=0)
     assert points.shape == (count, domain.dimension)
     assert points.dtype == np.float64
-    np.testing.assert_allclose(domain.project(points), points)
+    np.testing.assert_allclose(domain.project(domain.embed(points)), points, atol=1e-12)
 
 
 @pytest.mark.parametrize("domain", DOMAINS, ids=repr)
@@ -474,3 +487,68 @@ def test_transformed_domains_show_their_map():
     assert repr(Ball(1).transform([[2.0]])) == (
         "Transformed(Ball(dimension=1), matrix=[[2.0]], offset=[0.0])"
     )
+
+
+# The simplex
+
+
+@pytest.mark.parametrize("dimension", [1, 0])
+def test_simplex_needs_two_coordinates(dimension):
+    with pytest.raises(ValueError):
+        Simplex(dimension)
+
+
+@pytest.mark.parametrize(
+    ("dimension", "volume"),
+    # A segment of length sqrt(2), and an equilateral triangle of side sqrt(2)
+    [(2, math.sqrt(2)), (3, math.sqrt(3) / 2), (4, 2 / 6)],
+)
+def test_simplex_dimensions_and_volumes(dimension, volume):
+    domain = Simplex(dimension)
+    assert domain.manifold_dimension == dimension - 1
+    assert domain.volume == pytest.approx(volume)
+    assert domain.period is None
+
+
+@pytest.mark.parametrize("dimension", [2, 3, 10])
+def test_simplex_points_are_uniform_mixtures(dimension):
+    points = Simplex(dimension).uniform(4000, np.random.default_rng(13))
+    np.testing.assert_allclose(points.sum(axis=1), 1)
+    assert np.all(points >= 0)
+    # Each share of a uniform mixture of d ingredients is Beta(1, d - 1)
+    for column in points.T:
+        assert stats.kstest(column, stats.beta(1, dimension - 1).cdf).pvalue > 0.001
+
+
+def test_simplex_embedding_keeps_distances():
+    domain = Simplex(4)
+    a, b = domain.uniform(2, np.random.default_rng(14))
+    first, second = domain.embed([a, b])
+    assert len(first) == 3
+    assert np.linalg.norm(first - second) == pytest.approx(np.linalg.norm(a - b))
+
+
+def test_simplex_project_recovers_mixtures():
+    domain = Simplex(5)
+    points = domain.uniform(20, np.random.default_rng(15))
+    np.testing.assert_allclose(domain.project(domain.embed(points)), points)
+
+
+def test_simplex_project_finds_the_nearest_mixture():
+    domain = Simplex(3)
+    # Past a corner, the nearest mixture is the corner; past an edge, the
+    # nearest point on it
+    nearest = domain.project(domain.embed([[2.0, -1.0, 0.0], [0.7, 0.7, -0.4]]))
+    np.testing.assert_allclose(nearest, [[1, 0, 0], [0.5, 0.5, 0]], atol=1e-12)
+
+
+def test_simplex_from_cube_takes_the_gaps_between_sorted_coordinates():
+    np.testing.assert_allclose(Simplex(3).from_cube([[0.7, 0.2]]), [[0.2, 0.5, 0.3]])
+
+
+def test_simplex_from_cube_keeps_volume():
+    cube = np.random.default_rng(16).random((4000, 4))
+    points = Simplex(5).from_cube(cube)
+    np.testing.assert_allclose(points.sum(axis=1), 1)
+    for column in points.T:
+        assert stats.kstest(column, stats.beta(1, 4).cdf).pvalue > 0.001

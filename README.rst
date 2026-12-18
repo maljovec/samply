@@ -60,6 +60,7 @@ Domains:
   of any size
 * ``Ball`` - the solid unit ball; ``transform`` gives an ellipsoid
 * ``Sphere`` - the unit vectors, or directions
+* ``Simplex`` - mixtures, whose shares are nonnegative and sum to 1
 * ``Grassmannian`` - the k-dimensional subspaces through the origin
 * ``orthogonal_to(vector)`` - the ball or directions of the hyperplane a vector
   is normal to
