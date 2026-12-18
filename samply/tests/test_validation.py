@@ -233,6 +233,17 @@ def test_uniform_subspaces_are_uniform(dimension, rank):
     _check_subspaces(samply.uniform(COUNT, Grassmannian(dimension, rank), rng=0))
 
 
+LINES_AND_HYPERPLANES = [(2, 1), (3, 1), (3, 2), (10, 1), (10, 9), (50, 1), (50, 49)]
+
+
+@pytest.mark.parametrize(("dimension", "rank"), LINES_AND_HYPERPLANES)
+@pytest.mark.parametrize("strategy", [samply.lhs, samply.halton, samply.sobol])
+def test_exact_strategies_are_uniform_on_lines_and_hyperplanes(
+    strategy, dimension, rank
+):
+    _check_subspaces(strategy(COUNT, Grassmannian(dimension, rank), rng=0))
+
+
 @pytest.mark.parametrize(("dimension", "rank"), SPACED_SUBSPACES)
 @pytest.mark.parametrize("strategy", SPACED)
 def test_spaced_subspaces_are_uniform(strategy, dimension, rank):

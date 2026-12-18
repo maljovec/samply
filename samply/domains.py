@@ -672,6 +672,47 @@ class Grassmannian:
     def period(self) -> float | None:
         return None
 
+    @property
+    def from_cube(self):
+        """Carry points of the unit hypercube to subspaces, keeping uniform
+        points uniform, for lines and hyperplanes only.
+
+        A line, ``rank`` 1, is a direction with its opposite: the map of
+        :meth:`Sphere.from_cube`, onto one half of the sphere. A hyperplane,
+        ``rank`` ``dimension - 1``, is everything orthogonal to such a line.
+        For other ranks no map is known that keeps uniform points uniform with
+        one coordinate per degree of freedom, so the Grassmannian has no
+        ``from_cube`` there, and strategies that need one say so.
+        """
+        if self.dimension < 2 or self.rank not in (1, self.dimension - 1):
+            raise AttributeError(
+                f"Grassmannian({self.dimension}, {self.rank}) has no from_cube: "
+                "only lines and hyperplanes do"
+            )
+        return self._from_cube
+
+    def _from_cube(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        points = np.array(points, dtype=float)
+        d = self.dimension
+        # The first coordinate of a direction's map sets its polar angle in
+        # three or more dimensions, and the angle itself in two; halving its
+        # range keeps one of each opposite pair
+        if d == 2:
+            points[:, 0] /= 2
+        else:
+            points[:, 0] = (1 + points[:, 0]) / 2
+        normals = _direction_from_cube(points, d)
+        if self.rank == 1:
+            return normals[:, :, None]
+        # A Householder reflection sending the first axis to each normal sends
+        # the other axes to an orthonormal basis of its hyperplane; flipping
+        # normals away from the first axis keeps the reflection well defined
+        normals = np.where(normals[:, :1] > 0, -normals, normals)
+        mirrors = normals - np.eye(d)[0]
+        mirrors /= np.linalg.norm(mirrors, axis=1, keepdims=True)
+        reflections = np.eye(d) - 2 * mirrors[:, :, None] * mirrors[:, None, :]
+        return reflections[:, :, 1:]
+
     def uniform(self, count: int, rng: np.random.Generator) -> npt.NDArray[np.float64]:
         """Draw uniform subspaces: the span of ``rank`` normally distributed
         vectors, orthonormalized by a QR factorization."""

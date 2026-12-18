@@ -79,8 +79,9 @@ def test_spacing_strategies_approach_the_best_packings(domain, count, best):
 
 @pytest.mark.parametrize("strategy", [samply.lhs, samply.halton, samply.sobol])
 def test_cube_strategies_need_a_map_the_grassmannian_lacks(strategy):
+    # Only lines and hyperplanes have a map from the cube
     with pytest.raises(TypeError, match="'from_cube'.*Grassmannian"):
-        strategy(4, Grassmannian(3, 1))
+        strategy(4, Grassmannian(4, 2))
 
 
 def test_grassmannian_has_no_operations_yet():
@@ -90,3 +91,48 @@ def test_grassmannian_has_no_operations_yet():
 
 def test_grassmannian_is_exported():
     assert samply.Grassmannian is Grassmannian
+
+
+@pytest.mark.parametrize(
+    ("dimension", "rank", "has_map"),
+    [
+        (2, 1, True),
+        (3, 1, True),
+        (3, 2, True),
+        (6, 5, True),
+        (4, 2, False),
+        (3, 3, False),
+    ],
+)
+def test_only_lines_and_hyperplanes_have_a_map_from_the_cube(dimension, rank, has_map):
+    assert hasattr(Grassmannian(dimension, rank), "from_cube") == has_map
+
+
+@pytest.mark.parametrize(("dimension", "rank"), [(2, 1), (4, 1), (4, 3), (7, 6)])
+def test_map_from_the_cube_gives_orthonormal_bases(dimension, rank):
+    domain = Grassmannian(dimension, rank)
+    cube = np.random.default_rng(0).random((200, rank * (dimension - rank)))
+    bases = domain.from_cube(cube)
+    assert bases.shape == (200, dimension, rank)
+    np.testing.assert_allclose(
+        bases.swapaxes(1, 2) @ bases,
+        np.broadcast_to(np.eye(rank), (200, rank, rank)),
+        atol=1e-12,
+    )
+
+
+def test_map_from_the_cube_reaches_lines_at_every_angle():
+    # In the plane, the line at angle pi * u for each cube coordinate u
+    lines = Grassmannian(2, 1).from_cube([[0.0], [0.25], [0.5]])
+    np.testing.assert_allclose(
+        lines[:, :, 0], [[1, 0], [np.sqrt(0.5), np.sqrt(0.5)], [0, 1]], atol=1e-12
+    )
+
+
+def test_hyperplanes_from_the_cube_are_orthogonal_to_their_normals():
+    # A hyperplane's basis spans everything orthogonal to the line the same
+    # cube point maps to
+    cube = np.random.default_rng(1).random((50, 4))
+    normals = Grassmannian(5, 1).from_cube(cube)[:, :, 0]
+    planes = Grassmannian(5, 4).from_cube(cube)
+    np.testing.assert_allclose(np.einsum("nj,njk->nk", normals, planes), 0, atol=1e-12)

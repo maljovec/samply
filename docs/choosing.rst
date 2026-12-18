@@ -136,9 +136,12 @@ Subspaces
 On the Grassmannian, :func:`~samply.uniform`, :func:`~samply.poisson_disk` and
 :func:`~samply.cvt` all work, compared by the angles between subspaces. A CVT
 comes within about a degree of the best packings known: 12 lines of the plane
-15 degrees apart, and 6 lines or planes of 3-D space 63 degrees apart. The
-strategies that start from the hypercube do not apply, since there is no
-known map from it that keeps subspaces evenly spread.
+15 degrees apart, and 6 lines or planes of 3-D space 63 degrees apart. For
+lines and hyperplanes, :func:`~samply.sobol`, :func:`~samply.halton` and
+:func:`~samply.lhs` work too, through a map from the hypercube, and Sobol'
+integrates best in a few dimensions. For subspaces of other ranks no map from
+the hypercube is known that keeps uniform subspaces uniform, so those
+strategies do not apply.
 
 Cost
 ----
