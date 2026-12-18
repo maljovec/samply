@@ -28,6 +28,10 @@ projection matrix is ``k / d`` times the identity. A ball or the directions
 orthogonal to a vector are checked in the coordinates of their hyperplane,
 against the laws one dimension down.
 
+On the simplex of mixtures of d ingredients, the total share of any k of the
+ingredients is Beta distributed with parameters ``k`` and ``d - k``, which
+checks how the shares vary together as well as each one alone.
+
 Strategies whose points are each exactly uniform (:func:`samply.uniform`, and
 the hypercube strategies carried in by ``from_cube``) are checked everywhere.
 :func:`samply.poisson_disk` corrects for a boundary, so it is checked in a
@@ -43,7 +47,7 @@ from scipy import special, stats
 
 import samply
 from samply import domains
-from samply.domains import Ball, Box, Grassmannian, Sphere
+from samply.domains import Ball, Box, Grassmannian, Simplex, Sphere
 
 DIMENSIONS = [2, 5, 10, 20, 50]
 COUNT = 2**14
@@ -169,6 +173,24 @@ def test_spaced_strategies_are_uniform_in_a_periodic_box(strategy, dimension):
     _check_box(strategy(SPACED_COUNT, Box(dimension, periodic=True), rng=0))
 
 
+def _check_simplex(points):
+    count, d = points.shape
+    np.testing.assert_allclose(points.sum(axis=1), 1)
+    assert np.all(points >= -1e-12)
+    rng = np.random.default_rng(d)
+    groups = [[i] for i in range(d)] + [list(range(k)) for k in range(2, d)]
+    groups += [
+        list(rng.choice(d, size=k, replace=False)) for k in rng.integers(1, d, 5)
+    ]
+    for group in groups:
+        k = len(group)
+        if k == d:
+            continue
+        shares = points[:, group].sum(axis=1)
+        pvalue = stats.kstest(shares, stats.beta(k, d - k).cdf).pvalue
+        assert pvalue > P_MIN, f"shares of {group} have p = {pvalue:.1e}"
+
+
 def _check_subspaces(bases):
     count, d, k = bases.shape
     np.testing.assert_allclose(
@@ -190,6 +212,20 @@ def _check_subspaces(bases):
     np.fill_diagonal(errors, np.sqrt(diagonal / count))
     deviations = np.abs(mean - k / d * np.eye(d)) / np.where(errors > 0, errors, 1)
     assert deviations.max() < SIGMAS, f"mean projection is {deviations.max():.1f} off"
+
+
+SIMPLICES = [2, 3, 5, 10, 20, 50]
+
+
+@pytest.mark.parametrize("dimension", SIMPLICES)
+@pytest.mark.parametrize("strategy", EXACT)
+def test_exact_strategies_are_uniform_on_a_simplex(strategy, dimension):
+    _check_simplex(strategy(COUNT, Simplex(dimension), rng=0))
+
+
+@pytest.mark.parametrize("dimension", SIMPLICES)
+def test_poisson_disk_is_uniform_on_a_simplex(dimension):
+    _check_simplex(samply.poisson_disk(POISSON_COUNT, Simplex(dimension), rng=0))
 
 
 @pytest.mark.parametrize(("dimension", "rank"), SUBSPACES)
@@ -310,3 +346,16 @@ def test_checks_catch_sample_elimination_without_its_boundary_correction(
     monkeypatch.setattr(_poisson_disk, "eliminate", unbounded)
     with pytest.raises(AssertionError):
         check(samply.poisson_disk(POISSON_COUNT, domain, rng=0))
+
+
+@pytest.mark.parametrize("dimension", [3, 10, 50])
+def test_checks_catch_normalized_uniform_mixtures(dimension, monkeypatch):
+    # Dividing uniform random shares by their total looks like a mixture, but
+    # crowds the center of the simplex
+    def normalized(self, points):
+        shares = np.hstack([points, np.random.default_rng(0).random((len(points), 1))])
+        return shares / shares.sum(axis=1, keepdims=True)
+
+    monkeypatch.setattr(Simplex, "from_cube", normalized)
+    with pytest.raises(AssertionError):
+        _check_simplex(samply.sobol(COUNT, Simplex(dimension), rng=0))
