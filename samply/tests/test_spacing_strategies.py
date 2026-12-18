@@ -260,21 +260,32 @@ def test_poisson_disk_corrects_a_transformed_box_for_its_boundary():
     assert near_faces < 0.25
 
 
-@pytest.mark.parametrize(("count", "dimension"), [(300, 2), (300, 3), (200, 6)])
-def test_poisson_disk_is_the_same_without_storing_pairs(count, dimension, monkeypatch):
+@pytest.mark.parametrize(
+    ("count", "domain"),
+    [
+        (300, Box(2, periodic=True)),
+        (300, Box(3, periodic=True)),
+        (200, Box(6, periodic=True)),
+        (200, Sphere(6)),
+    ],
+    ids=repr,
+)
+def test_poisson_disk_is_the_same_without_storing_pairs(count, domain, monkeypatch):
     # Both ways of weighing neighbors add the same weights, but in a different
     # order, so rounding can break a near-tie differently and keep a few
     # different points, equally well spaced
-    domain = Box(dimension, periodic=True)
+    def closest(points):
+        if domain.period:
+            return _periodic_closest_pair(points)
+        return np.min(pdist(points))
+
     stored = samply.poisson_disk(count, domain, rng=1)
     monkeypatch.setattr(_poisson_disk, "MAX_STORED_PAIRS", 0)
     monkeypatch.setattr(_poisson_disk, "MAX_NEIGHBORS", 0)
     recomputed = samply.poisson_disk(count, domain, rng=1)
     shared = (stored[:, None, :] == recomputed[None, :, :]).all(axis=-1).any(axis=1)
     assert shared.mean() > 0.75
-    assert _periodic_closest_pair(recomputed) == pytest.approx(
-        _periodic_closest_pair(stored), rel=0.1
-    )
+    assert closest(recomputed) == pytest.approx(closest(stored), rel=0.1)
 
 
 def test_poisson_disk_memory_does_not_grow_with_pairs():

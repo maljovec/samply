@@ -156,7 +156,9 @@ rather than timings.
 * **Seconds, growing quickly in high dimensions**: :func:`~samply.poisson_disk`
   starts from several times as many random points as it returns and removes
   the most crowded ones. In two or three dimensions only nearby points matter,
-  so ten thousand points take under a second. In higher dimensions nearly
-  every pair of points is nearby, so the time grows with the square of the
-  number of points: a thousand points in ten dimensions take under a second,
-  and four thousand about a minute. Its memory stays modest either way.
+  so ten thousand points take under a second, as do four thousand in a box or
+  ball in ten. On a sphere or periodic box in higher dimensions nearly every
+  pair of points is nearby, so the time grows with the square of the number
+  of points: four thousand points in ten dimensions take about five seconds
+  on a sphere and fifteen in a periodic box. Its memory stays modest either
+  way.

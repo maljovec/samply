@@ -232,6 +232,7 @@ keeps points apart without bias in any domain, though its edge over random
 points fades with dimension. Keep :func:`samply.cvt` for a box or ball in a
 few dimensions, or for the sphere and the periodic box in any number.
 
-**Cost.** :func:`samply.poisson_disk` slows sharply with many points in higher
-dimensions, where most candidates are each other's neighbors: 4,096 points in
-10 dimensions take about a minute.
+**Cost.** :func:`samply.poisson_disk` slows with many points in higher
+dimensions on a domain without a boundary, where most candidates are each
+other's neighbors: 4,096 points in 10 dimensions take about five seconds on a
+sphere and fifteen in a periodic box, and under two in a box or ball.
