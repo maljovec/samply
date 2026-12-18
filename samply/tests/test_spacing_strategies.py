@@ -217,19 +217,24 @@ def test_max_poisson_disk_radius_in_2d_and_3d():
     )
 
 
-def test_max_poisson_disk_radius_tiles_a_line():
-    # 100 segments of length 2r fill the unit interval
-    np.testing.assert_allclose(_poisson_disk.max_radius(100, 1), 1 / 200)
-
-
-@pytest.mark.parametrize("dimension", [4, 5, 6, 7, 10, 20])
-def test_max_poisson_disk_radius_packs_hyperspheres_at_the_minkowski_density(
-    dimension,
-):
-    # count hyperspheres of this radius fill 2^(1 - d) of the domain's volume
+@pytest.mark.parametrize("dimension", [1, 4, 5, 6, 7, 10, 20])
+def test_max_poisson_disk_radius_fills_the_volume_with_hyperspheres(dimension):
+    # Equation 3 of the paper: count hyperspheres of this radius have the
+    # domain's volume
     radius = _poisson_disk.max_radius(100, dimension)
     ball = math.pi ** (dimension / 2) / math.gamma(dimension / 2 + 1)
-    np.testing.assert_allclose(100 * ball * radius**dimension, 2.0 ** (1 - dimension))
+    np.testing.assert_allclose(100 * ball * radius**dimension, 1)
+
+
+def test_poisson_disk_is_unchanged_without_a_boundary(monkeypatch):
+    # The sphere has no boundary, so elimination needs neither the coverage
+    # nor the tighter neighborhood a box gets
+    def no_boundary(*args, **kwargs):
+        raise AssertionError("coverage computed for a domain without a boundary")
+
+    monkeypatch.setattr(_poisson_disk, "_coverage", no_boundary)
+    samply.poisson_disk(100, Sphere(6), rng=0)
+    samply.poisson_disk(100, Box(6, periodic=True), rng=0)
 
 
 def test_coverage_is_smaller_near_a_boundary():

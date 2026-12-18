@@ -47,12 +47,12 @@ Choosing a strategy
    * - A sweep of a few inputs over a regular grid
      - :func:`~samply.grid`, in a box
 
-:func:`~samply.poisson_disk` and :func:`~samply.cvt` treat a boundary
-differently from the interior, so in a box or ball they are only uniform in a
-few dimensions: from about five, their points are far from uniform, and
-averages over them are biased (see :doc:`validation`). On the sphere, a
-periodic box and the Grassmannian, which have no boundary, they work in any
-dimension.
+:func:`~samply.cvt` pulls its points in from a boundary, so in a box or ball
+it is only uniform in a few dimensions: from about five, its points are far
+from uniform, and averages over them are biased (see :doc:`validation`). On
+the sphere, a periodic box and the Grassmannian, which have no boundary, it
+works in any dimension. :func:`~samply.poisson_disk` corrects for a boundary
+and is uniform everywhere.
 
 The figures below compare the strategies as the dimension grows, averaged over
 a few seeds; :doc:`validation` measures them further, up to 50 dimensions.
@@ -80,9 +80,9 @@ shows clumps, and the largest empty gap shows holes.
   random points, but it clumps and leaves holes about as often as they do.
 * :func:`~samply.poisson_disk` keeps points farthest apart and :func:`~samply.cvt`
   leaves the smallest holes, by a wide margin in two or three dimensions. From
-  five dimensions both are less even than random points by discrepancy:
-  Poisson disk crowds the faces, and a CVT pulls its points in from them, where
-  most of a high-dimensional box's volume lies.
+  five dimensions a CVT is less even than random points by discrepancy, as it
+  pulls its points in from the faces, where most of a high-dimensional box's
+  volume lies.
 * :func:`~samply.latinized_cvt` keeps most of a CVT's spacing while staying
   more even than random points up to about 20 dimensions.
 * By 20 dimensions, a few hundred points from any strategy look much like
@@ -102,8 +102,9 @@ Points in a ball
 
 * :func:`~samply.poisson_disk` keeps points farthest apart and :func:`~samply.cvt`
   leaves the smallest holes, in every dimension. These measure spacing, not
-  where the points are: in a ball from about five dimensions, Poisson disk
-  crowds the surface and a CVT pulls away from it (see :doc:`validation`).
+  where the points are: in a ball from about five dimensions, a CVT pulls
+  away from the surface (see :doc:`validation`), while Poisson disk stays
+  uniform.
 * :func:`~samply.sobol` and :func:`~samply.halton` carry low-discrepancy
   sequences into the ball by a map that keeps volume. They are better spaced
   than random points in every dimension, and unbiased.

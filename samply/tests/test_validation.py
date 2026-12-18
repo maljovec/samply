@@ -298,19 +298,15 @@ def test_checks_catch_subspaces_leaning_toward_an_axis():
 def test_checks_catch_sample_elimination_without_its_boundary_correction(
     check, domain, monkeypatch
 ):
-    # Elimination used to assume hyperspheres fill the domain and
-    # ignored the part of a neighborhood outside it, which crowded the boundary
+    # Elimination used to treat a box or ball as if it had no boundary, which
+    # crowded the boundary
     from samply import _poisson_disk
 
-    monkeypatch.setattr(_poisson_disk, "max_radius", _hypersphere_radius)
-    monkeypatch.setattr(
-        _poisson_disk, "_coverage", lambda candidates, *args: np.ones(len(candidates))
-    )
+    eliminate = _poisson_disk.eliminate
+
+    def unbounded(candidates, count, dimensionality, volume, period=None, inside=None):
+        return eliminate(candidates, count, dimensionality, volume, period)
+
+    monkeypatch.setattr(_poisson_disk, "eliminate", unbounded)
     with pytest.raises(AssertionError):
         check(samply.poisson_disk(POISSON_COUNT, domain, rng=0))
-
-
-def _hypersphere_radius(count, dimension, volume):
-    """The radius at which count hyperspheres fill this volume."""
-    ball = np.pi ** (dimension / 2) / special.gamma(dimension / 2 + 1)
-    return (volume / (ball * count)) ** (1 / dimension)

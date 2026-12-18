@@ -24,25 +24,17 @@ BLOCK = 2**20
 
 def max_radius(count: int, dimensionality: int, volume: float = 1.0) -> float:
     """The largest Poisson disk radius ``count`` points can have in a domain of
-    this ``dimensionality`` and ``volume``, from the density of a packing of
-    hyperspheres: Equations 2 and 3 of the paper, and their extension to other
-    dimensions."""
+    this ``dimensionality`` and ``volume``: Equations 2 and 3 of the paper."""
     if dimensionality == 2:
         return np.sqrt(volume / (2 * np.sqrt(3) * count))
     if dimensionality == 3:
         return (volume / (4 * np.sqrt(2) * count)) ** (1 / 3)
-    # Elsewhere, a hypersphere of radius r has volume C_d r^d. Segments fill a
-    # line, but in four or more dimensions the densest packings are unknown,
-    # and assuming hyperspheres fill the domain overestimates the radius so
-    # much that each candidate's neighborhood spans most of the domain, and
-    # sample elimination favors points near any boundary. Packings of density
-    # at least 2^(1 - d) exist in every dimension (the Minkowski-Hlawka
-    # theorem), which sample elimination comes close to, so assume that.
+    # Elsewhere, assume hyperspheres could fill the domain without overlap,
+    # where a hypersphere of radius r has volume C_d r^d.
     c = 2.0 if dimensionality % 2 else np.pi
     for d in range(4 - dimensionality % 2, dimensionality + 1, 2):
         c *= 2 * np.pi / d
-    density = 2.0 ** (1 - dimensionality) if dimensionality > 3 else 1.0
-    return (density * volume / (c * count)) ** (1 / dimensionality)
+    return (volume / (c * count)) ** (1 / dimensionality)
 
 
 def eliminate(
@@ -74,6 +66,15 @@ def eliminate(
     beta = 0.65 if dimensionality <= 3 else 0.0
     size, embedding = candidates.shape
     r_max = max_radius(count, dimensionality, volume)
+    if inside is not None and dimensionality > 3:
+        # In four or more dimensions, assuming hyperspheres fill the domain
+        # overestimates the radius so much that each neighborhood spans most
+        # of the domain. Without a boundary that does no harm, since every
+        # point sees alike, but a boundary cuts neighborhoods unevenly. There,
+        # assume a packing of density 2^(1 - d) instead, which exists in every
+        # dimension (the Minkowski-Hlawka theorem), keeping neighborhoods
+        # local enough for the coverage below to correct them.
+        r_max *= 2.0 ** ((1 - dimensionality) / dimensionality)
     r_min = r_max * (1 - (count / size) ** gamma) * beta
 
     def weigh(offsets):
