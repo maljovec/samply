@@ -83,9 +83,65 @@ def test_cube_strategies_need_a_map_the_grassmannian_lacks(strategy):
         strategy(4, Grassmannian(3, 1))
 
 
-def test_grassmannian_has_no_operations_yet():
-    assert not hasattr(Grassmannian(3, 1), "orthogonal_to")
-    assert not hasattr(Grassmannian(3, 1), "transform")
+@pytest.mark.parametrize("strategy", STRATEGIES)
+@pytest.mark.parametrize(
+    ("dimension", "rank", "vector"), [(3, 1, [0, 0, 1]), (5, 2, [1, 1, 1, 1, 1])]
+)
+def test_subspaces_orthogonal_to_a_vector_lie_in_its_hyperplane(
+    strategy, dimension, rank, vector
+):
+    domain = Grassmannian(dimension, rank).orthogonal_to(vector)
+    bases = strategy(12, domain, rng=0)
+    assert bases.shape == (12, dimension, rank)
+    np.testing.assert_allclose(np.einsum("j,njk->nk", vector, bases), 0, atol=1e-10)
+    np.testing.assert_allclose(
+        bases.swapaxes(1, 2) @ bases,
+        np.broadcast_to(np.eye(rank), (12, rank, rank)),
+        atol=1e-10,
+    )
+    assert domain.manifold_dimension == rank * (dimension - 1 - rank)
+    assert domain.volume == pytest.approx(Grassmannian(dimension - 1, rank).volume)
+
+
+def test_cvt_spaces_lines_of_a_plane_evenly():
+    # Six lines of a plane of 3-D space are best 30 degrees apart
+    bases = samply.cvt(6, Grassmannian(3, 1).orthogonal_to([1, 2, 2]), rng=0)
+    assert _largest_angles(bases).min() > 28
+
+
+def test_projecting_onto_restricted_subspaces_stays_in_the_hyperplane():
+    domain = Grassmannian(3, 1).orthogonal_to([0, 0, 1])
+    # The line nearest the z axis among those of the xy plane is any of them;
+    # the nearest to a line tilted toward x is the x axis
+    tilted = np.array([[[0.6], [0.0], [0.8]]])
+    nearest = domain.project(domain.embed(tilted))
+    np.testing.assert_allclose(np.abs(nearest[0, :, 0]), [1, 0, 0], atol=1e-12)
+
+
+def test_rotating_subspaces_keeps_them_orthonormal():
+    rotation = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    domain = Grassmannian(3, 1).orthogonal_to([1, 0, 0]).transform(rotation)
+    bases = samply.uniform(10, domain, rng=0)
+    # The yz plane, rotated about z, is the xz plane
+    np.testing.assert_allclose(bases[:, 1, 0], 0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("make", "error"),
+    [
+        (lambda: Grassmannian(3, 3).orthogonal_to([0, 0, 1]), "hyperplane"),
+        (lambda: Grassmannian(3, 1).orthogonal_to([0, 0, 0]), "zero"),
+        (lambda: Grassmannian(2, 1).transform(2 * np.eye(2)), "lengths"),
+        (
+            lambda: samply.Transformed(Grassmannian(2, 1), np.eye(2), [1.0, 0.0]),
+            "origin",
+        ),
+    ],
+    ids=["too large", "zero vector", "scaling", "offset"],
+)
+def test_subspace_operations_reject_what_they_cannot_carry(make, error):
+    with pytest.raises(ValueError, match=error):
+        make()
 
 
 def test_grassmannian_is_exported():

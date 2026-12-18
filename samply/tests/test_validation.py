@@ -239,6 +239,16 @@ def test_spaced_subspaces_are_uniform(strategy, dimension, rank):
     _check_subspaces(strategy(SPACED_COUNT, Grassmannian(dimension, rank), rng=0))
 
 
+@pytest.mark.parametrize(("dimension", "rank"), [(3, 1), (10, 3), (50, 10)])
+def test_subspaces_orthogonal_to_a_vector_are_uniform(dimension, rank):
+    v = np.random.default_rng(dimension).normal(size=dimension)
+    domain = Grassmannian(dimension, rank).orthogonal_to(v)
+    bases = samply.uniform(COUNT, domain, rng=0)
+    np.testing.assert_allclose(np.einsum("j,njk->nk", v, bases), 0, atol=1e-10)
+    # In the hyperplane's own coordinates, the laws one dimension down
+    _check_subspaces(np.einsum("ji,njk->nik", domain.matrix, bases))
+
+
 @pytest.mark.parametrize("dimension", [3, 10, 50])
 @pytest.mark.parametrize("strategy", EXACT)
 def test_exact_strategies_are_uniform_orthogonal_to_a_vector(strategy, dimension):
