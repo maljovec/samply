@@ -19,7 +19,7 @@ RESULTS = json.loads(
     (Path(__file__).parents[1] / "validation" / "results.json").read_text()
 )
 ROWS = RESULTS["results"]
-DOMAINS = ["Box", "Torus", "Ball", "Sphere"]
+DOMAINS = ["Box", "Torus", "Ball", "Sphere", "Grassmannian"]
 # The torus is the periodic box
 TITLES = {"Torus": "Box (periodic)"}
 COUNT = 256
@@ -188,16 +188,17 @@ def discrepancy():
 
 def table(metric, domain, digits=2):
     """reStructuredText list-table lines: ``metric`` relative to uniform, one
-    row per strategy and one column per dimension."""
+    row per strategy and one column per dimension, with a dash where a
+    strategy was not measured."""
     series = _series(domain, metric, "dimension", True, count=COUNT)
-    dimensions = series["uniform"][0]
+    dimensions = list(series["uniform"][0])
     lines = [".. list-table::", "   :header-rows: 1", ""]
     lines.append("   * - " + "\n     - ".join(["strategy"] + [f"{d}-D" for d in dimensions]))
-    for strategy, (_, ys) in series.items():
+    for strategy, (xs, ys) in series.items():
         if strategy != "uniform":
-            lines.append(
-                "   * - " + "\n     - ".join([strategy] + [f"{y:.{digits}f}" for y in ys])
-            )
+            values = dict(zip(xs, ys, strict=True))
+            cells = [f"{values[d]:.{digits}f}" if d in values else "--" for d in dimensions]
+            lines.append("   * - " + "\n     - ".join([strategy] + cells))
     return lines
 
 
