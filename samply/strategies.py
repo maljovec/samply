@@ -115,14 +115,15 @@ def poisson_disk(
     is most of the others.
 
     A point near a boundary has fewer neighbors to crowd it than one inside,
-    so in a domain with a boundary, such as a non-periodic
-    :class:`~samply.domains.Box` or a :class:`~samply.domains.Ball`, the
-    points crowd toward it. The effect is slight in two dimensions and grows
-    with the dimension, as more of the domain lies near its boundary: from
-    about five dimensions the points are far from uniform, and averages over
-    them do not converge to the domain's average (see :doc:`validation`). On
-    a :class:`~samply.domains.Sphere` or a periodic box, which have no
-    boundary, every point is uniform.
+    since part of its neighborhood lies outside the domain. In a
+    full-dimensional domain with a boundary, such as a non-periodic
+    :class:`~samply.domains.Box` or a :class:`~samply.domains.Ball`, each
+    point's crowding is divided by the part of its neighborhood inside
+    (found with ``domain.project``), so points near the boundary survive no
+    more often than the rest, and every point is uniform in any dimension (see
+    :doc:`validation`). A domain carried into more dimensions, such as
+    ``Ball(3).orthogonal_to(v)``, gets no such correction, and its boundary is
+    a little more crowded than its interior.
 
     A domain of intrinsic dimension 0, such as the two directions of
     ``Sphere(1)``, has no room to spread points out, so its points are drawn
@@ -168,12 +169,22 @@ def poisson_disk(
     if count == 0 or oversampling == 1 or domain.manifold_dimension == 0:
         return domain.uniform(count, generator)
     candidates = domain.uniform(oversampling * count, generator)
+    period = getattr(domain, "period", None)
+    embedded = domain.embed(candidates)
+    inside = None
+    project = getattr(domain, "project", None)
+    if embedded.shape[1] == domain.manifold_dimension and period is None and project:
+        # A domain as large as the space it is embedded in, without
+        # wraparound, has a boundary
+
+        def inside(points):
+            # The nearest point of the domain to a point inside it is itself,
+            # up to rounding
+            moved = np.abs(domain.embed(project(points)) - points)
+            return np.all(moved <= 1e-9 * (1 + np.abs(points)), axis=1)
+
     keep = _poisson_disk.eliminate(
-        domain.embed(candidates),
-        count,
-        domain.manifold_dimension,
-        domain.volume,
-        getattr(domain, "period", None),
+        embedded, count, domain.manifold_dimension, domain.volume, period, inside
     )
     return candidates[keep]
 

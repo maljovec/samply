@@ -32,19 +32,22 @@ What is guaranteed
   any dimension. The map changes the shapes of the hypercube's cells (most
   near a sphere's poles and the center of a ball), which changes how points
   relate to each other, but not where each one falls.
-- :func:`samply.poisson_disk` and :func:`samply.cvt` are not uniform point by
-  point near a boundary: Poisson disk sample elimination leaves points near a
-  boundary with fewer neighbors to crowd them, and a CVT pulls points in from
-  it. On a domain with no boundary, the sphere or a periodic box, the
-  strategy treats every place alike, so by symmetry each point is again
-  exactly uniform.
+- On a domain with no boundary, the sphere, a periodic box or the
+  Grassmannian, :func:`samply.poisson_disk` and :func:`samply.cvt` treat
+  every place alike, so by symmetry each point is exactly uniform.
+- Near a boundary, Poisson disk sample elimination would keep too many
+  points, since part of their neighborhood lies outside the domain where no
+  points can crowd them. It divides each point's crowding by the part of its
+  neighborhood inside, which restores uniformity, as the measurements below
+  confirm. A CVT pulls its points in from a boundary by design, so it is not
+  uniform near one.
 
 What is tested
 --------------
 
 ``samply/tests/test_validation.py`` checks each of these claims on every
-domain at 2, 5, 10, 20 and 50 dimensions, with 16,384 points (256 for the
-slower Poisson disk and CVT). It compares, against their exact laws for
+domain at 2, 5, 10, 20 and 50 dimensions, with 16,384 points (1,024 for the
+slower Poisson disk, and 256 for CVT). It compares, against their exact laws for
 uniform points:
 
 - the projection ``v . x`` of the points onto every coordinate axis and a few
@@ -193,22 +196,28 @@ since it only evens out one coordinate at a time. On the indicator of a
 region, where the function jumps, every gain is smaller: from 10 dimensions,
 about half to two thirds of random points' error.
 
-**Poisson disk and CVT are biased in a box or ball, increasingly with
-dimension.** Both treat a boundary differently from the interior: Poisson disk
-sample elimination keeps points near it, which have fewer neighbors to crowd
-them, and a CVT pulls points away from it. In two dimensions the effect is
-slight. From about five dimensions, where most of the volume lies near the
-boundary, their points are far from uniform: a CVT of a 50-dimensional ball
-puts nearly every point deeper inside than uniform points would be, and in a
-box from 10 dimensions it measures the quarter-volume region about 25 times
-worse than random points. Their errors stop shrinking as points are added, the
-mark of a bias rather than noise, and from about 10 dimensions a CVT's points
-crowd the middle so much that they lie closer together than random points.
+**CVT is biased in a box or ball, increasingly with dimension.** A CVT pulls
+its points away from a boundary. In two dimensions the effect is slight. From
+about five dimensions, where most of the volume lies near the boundary, its
+points are far from uniform: a CVT of a 50-dimensional ball puts nearly every
+point deeper inside than uniform points would be, and in a box from 10
+dimensions it measures the quarter-volume region about 25 times worse than
+random points. Its errors stop shrinking as points are added, the mark of a
+bias rather than noise, and from about 10 dimensions its points crowd the
+middle so much that they lie closer together than random points.
 
-**Without a boundary, Poisson disk and CVT are unbiased.** On the sphere and
-in the periodic box, their points are as uniform as random points' in every
-dimension, they spread points apart, and their errors shrink as points are
-added, though their advantage over random points fades with dimension.
+**Poisson disk is unbiased everywhere.** Its correction for the part of a
+neighborhood outside a box or ball keeps its points as uniform as random
+points' in every dimension measured, and its errors shrink as points are
+added. Before the correction, its points crowded the boundary: its distance
+from uniform in a ball was 0.31 to 0.49 from five dimensions up, against 0.08
+to 0.10 for random points, and it measured the quarter-volume region of a box
+four to five times worse than random points from 10 dimensions up.
+
+**Without a boundary, Poisson disk and CVT are both unbiased.** On the sphere
+and in the periodic box, their points are as uniform as random points' in
+every dimension, they spread points apart, and their errors shrink as points
+are added, though their advantage over random points fades with dimension.
 
 **Every advantage fades with dimension.** At a fixed 256 points, nearest
 neighbor distances, discrepancy and integration errors all move toward random
@@ -218,9 +227,10 @@ around the same value, leaving little to improve.
 
 **What this means for choosing a strategy.** For a uniform design of a box,
 ball or sphere in more than a few dimensions, use :func:`samply.sobol` (with a
-power of 2 points) or :func:`samply.halton`. Keep :func:`samply.poisson_disk`
-and :func:`samply.cvt` for a box or ball in a few dimensions, or for the
-sphere and the periodic box in any number.
+power of 2 points) or :func:`samply.halton`. :func:`samply.poisson_disk`
+keeps points apart without bias in any domain, though its edge over random
+points fades with dimension. Keep :func:`samply.cvt` for a box or ball in a
+few dimensions, or for the sphere and the periodic box in any number.
 
 **Cost.** :func:`samply.poisson_disk` slows sharply with many points in higher
 dimensions, where most candidates are each other's neighbors: 4,096 points in

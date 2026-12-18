@@ -5,11 +5,13 @@ Computer Graphics Forum 34(2), 2015, https://doi.org/10.1111/cgf.12538
 """
 
 import heapq
+from collections.abc import Callable
 
 import numpy as np
 import numpy.typing as npt
 from scipy import sparse
 from scipy.spatial import KDTree
+from scipy.stats import qmc
 
 # eliminate stores each pair of neighbors' weight when there are at most this
 # many pairs, or when candidates have at most this many neighbors on average,
@@ -41,6 +43,7 @@ def eliminate(
     dimensionality: int,
     volume: float,
     period: float | None = None,
+    inside: Callable[[npt.NDArray[np.float64]], npt.NDArray[np.bool_]] | None = None,
 ) -> npt.NDArray[np.bool_]:
     """Which ``count`` of ``candidates`` are least crowded, as a mask.
 
@@ -48,14 +51,30 @@ def eliminate(
     which may be a surface, such as a sphere, embedded in more dimensions.
     With a ``period``, coordinates lie in ``[0, period)`` and distances wrap
     around, as if the domain were tiled.
+
+    A full-dimensional domain with a boundary passes ``inside``, which says
+    which points lie in the domain. Part of a candidate's neighborhood near
+    the boundary lies outside, where no candidates can crowd it, so its
+    crowding is divided by the part of its neighborhood inside: otherwise
+    candidates near the boundary look less crowded than they are, and too
+    many of them survive.
     """
     # Equations 1, 4 and 5 of the paper, with its defaults. Weight limiting
     # (beta) relies on r_max, which is only exact in one to three dimensions;
-    # elsewhere it is overestimated, and limiting lets close pairs survive.
+    # elsewhere it is a bound, and limiting lets close pairs survive.
     alpha, gamma = 8, 1.5
     beta = 0.65 if dimensionality <= 3 else 0.0
     size, embedding = candidates.shape
     r_max = max_radius(count, dimensionality, volume)
+    if inside is not None and dimensionality > 3:
+        # In four or more dimensions, assuming hyperspheres fill the domain
+        # overestimates the radius so much that each neighborhood spans most
+        # of the domain. Without a boundary that does no harm, since every
+        # point sees alike, but a boundary cuts neighborhoods unevenly. There,
+        # assume a packing of density 2^(1 - d) instead, which exists in every
+        # dimension (the Minkowski-Hlawka theorem), keeping neighborhoods
+        # local enough for the coverage below to correct them.
+        r_max *= 2.0 ** ((1 - dimensionality) / dimensionality)
     r_min = r_max * (1 - (count / size) ** gamma) * beta
 
     def weigh(offsets):
@@ -66,6 +85,10 @@ def eliminate(
         distances = np.linalg.norm(offsets, axis=-1)
         distances = np.clip(distances, 2 * r_min, 2 * r_max)
         return (1 - distances / (2 * r_max)) ** alpha
+
+    coverage = np.ones(size)
+    if inside is not None:
+        coverage = _coverage(candidates, inside, weigh, 2 * r_max)
 
     tree = KDTree(candidates, boxsize=period)
     # count_neighbors counts each pair both ways, and each point with itself
@@ -83,7 +106,10 @@ def eliminate(
             weights[block] = weigh(candidates[rows[block]] - candidates[cols[block]])
         neighbors = sparse.csr_array((weights, (rows, cols)), shape=(size, size))
         del rows, cols, weights
-        totals = neighbors.sum(axis=1)
+        totals = neighbors.sum(axis=1) / coverage
+        # Each stored weight is scaled by the coverage of the candidate whose
+        # total it lowers when its neighbor is removed
+        neighbors.data /= coverage[neighbors.indices]
 
         def remove(j):
             start, end = neighbors.indptr[j], neighbors.indptr[j + 1]
@@ -103,9 +129,10 @@ def eliminate(
             totals[start : start + rows_per_block] = weigh(block - candidates).sum(1)
         # Each point counted itself, at the smallest distance, 2 r_min
         totals -= weigh(np.zeros(embedding))
+        totals /= coverage
 
         def remove(j):
-            totals[:] -= weigh(candidates - candidates[j])
+            totals[:] -= weigh(candidates - candidates[j]) / coverage
 
     # Many weights change with each removal, so search them all for the most
     # crowded point
@@ -116,6 +143,37 @@ def eliminate(
         remove(j)
         totals[j] = -np.inf
     return keep
+
+
+# How many offsets estimate each candidate's coverage
+COVERAGE_OFFSETS = 256
+
+
+def _coverage(candidates, inside, weigh, radius):
+    """The weighted fraction of each candidate's neighborhood, the ball of
+    this ``radius`` around it, that lies inside the domain."""
+    dimension = candidates.shape[1]
+    # A fixed, even spread of offsets through the ball, so the same
+    # candidates always get the same coverage
+    cube = qmc.Sobol(dimension, scramble=True, rng=0).random(COVERAGE_OFFSETS)
+    offsets = radius * _ball_from_cube(cube)
+    weights = weigh(offsets)
+    coverage = np.empty(len(candidates))
+    rows_per_block = max(1, BLOCK // (COVERAGE_OFFSETS * dimension))
+    for start in range(0, len(candidates), rows_per_block):
+        block = candidates[start : start + rows_per_block, None, :] + offsets
+        within = inside(block.reshape(-1, dimension)).reshape(block.shape[:2])
+        coverage[start : start + rows_per_block] = within @ weights
+    # A candidate always covers itself, so its coverage is never zero
+    return np.maximum(coverage / weights.sum(), weights.max() / weights.sum())
+
+
+def _ball_from_cube(cube):
+    # Imported here: samply.domains imports nothing from this module, but
+    # keeping the map in one place avoids a second copy of it
+    from samply.domains import Ball
+
+    return Ball(cube.shape[1]).from_cube(cube)
 
 
 def _eliminate_with_heap(totals, count, remove):

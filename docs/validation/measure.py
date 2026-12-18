@@ -4,10 +4,10 @@ Run from the repository root, with samply installed from this tree (so the
 version recorded is the code measured), to refresh
 ``docs/validation/results.json``:
 
-    python docs/validation/measure.py [DOMAIN ...]
+    python docs/validation/measure.py [DOMAIN ...] [--strategies NAME,...]
 
-Naming domains, such as ``Torus``, measures only those and keeps the saved
-results for the rest.
+Naming domains, such as ``Torus``, or strategies, such as ``poisson_disk``,
+measures only those and keeps the saved results for the rest.
 
 It takes several minutes, so the docs build reads the saved results rather
 than measuring again. Each measurement is averaged over many seeds:
@@ -52,7 +52,7 @@ CONVERGENCE_DIMENSION = 10
 CONVERGENCE_COUNTS = [64, 256, 1024, 4096]
 CONVERGENCE_SEEDS = 30
 # CVT costs too much to run at the largest counts many times over
-SLOW = {"cvt": 1024, "latinized_cvt": 1024}
+SLOW = {"cvt": 1024, "latinized_cvt": 1024, "poisson_disk": 1024}
 RANDOM_DIRECTIONS = 5
 
 STRATEGIES = {
@@ -153,9 +153,9 @@ def _measure(task):
     return summary
 
 
-def _tasks(domains):
+def _tasks(domains, strategies):
     for kind in domains:
-        for name in STRATEGIES:
+        for name in strategies:
             if name == "latinized_cvt" and kind != "Box":
                 continue
             if kind == "Torus" and name not in TORUS_STRATEGIES:
@@ -169,8 +169,8 @@ def _tasks(domains):
                     yield name, kind, CONVERGENCE_DIMENSION, count, CONVERGENCE_SEEDS
 
 
-def main(domains):
-    tasks = sorted(_tasks(domains), key=lambda t: -(t[2] * t[3]))  # slowest first
+def main(domains, strategies):
+    tasks = sorted(_tasks(domains, strategies), key=lambda t: -(t[2] * t[3]))
     with multiprocessing.Pool() as pool:
         results = []
         for i, row in enumerate(pool.imap_unordered(_measure, tasks), 1):
@@ -178,11 +178,11 @@ def main(domains):
             print(f"{i}/{len(tasks)} {row['strategy']} {row['domain']}({row['dimension']}) "
                   f"n={row['count']}: {row['seconds']:.2f}s per seed", flush=True)
     kept = []
-    if RESULTS.exists() and set(domains) != set(DOMAINS):
+    if RESULTS.exists():
         kept = [
             r
             for r in json.loads(RESULTS.read_text())["results"]
-            if r["domain"] not in domains
+            if r["domain"] not in domains or r["strategy"] not in strategies
         ]
     RESULTS.write_text(
         json.dumps(
@@ -204,4 +204,10 @@ def main(domains):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or list(DOMAINS))
+    arguments = sys.argv[1:]
+    strategies = list(STRATEGIES)
+    if "--strategies" in arguments:
+        at = arguments.index("--strategies")
+        strategies = arguments[at + 1].split(",")
+        del arguments[at : at + 2]
+    main(arguments or list(DOMAINS), strategies)

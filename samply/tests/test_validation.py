@@ -30,10 +30,11 @@ against the laws one dimension down.
 
 Strategies whose points are each exactly uniform (:func:`samply.uniform`, and
 the hypercube strategies carried in by ``from_cube``) are checked everywhere.
-Strategies that space points out (:func:`samply.poisson_disk` and
-:func:`samply.cvt`) treat a boundary differently from the interior, so they
-are only checked on domains with no boundary, where symmetry makes every
-point uniform: the sphere, the periodic box and the Grassmannian.
+:func:`samply.poisson_disk` corrects for a boundary, so it is checked in a
+box and a ball too, with enough points to see a boundary crowded by as little
+as a few percent. :func:`samply.cvt` pulls its points in from a boundary by
+design, so it is only checked on domains with no boundary, where symmetry
+makes every point uniform: the sphere, the periodic box and the Grassmannian.
 """
 
 import numpy as np
@@ -141,6 +142,19 @@ def test_exact_strategies_are_uniform_on_a_sphere(strategy, dimension):
 @pytest.mark.parametrize("strategy", EXACT)
 def test_exact_strategies_are_uniform_in_a_box(strategy, dimension):
     _check_box(strategy(COUNT, Box(dimension), rng=0))
+
+
+POISSON_COUNT = 1024
+
+
+@pytest.mark.parametrize("dimension", DIMENSIONS)
+def test_poisson_disk_is_uniform_in_a_ball(dimension):
+    _check_ball(samply.poisson_disk(POISSON_COUNT, Ball(dimension), rng=0))
+
+
+@pytest.mark.parametrize("dimension", DIMENSIONS)
+def test_poisson_disk_is_uniform_in_a_box(dimension):
+    _check_box(samply.poisson_disk(POISSON_COUNT, Box(dimension), rng=0))
 
 
 @pytest.mark.parametrize("dimension", DIMENSIONS)
@@ -276,3 +290,23 @@ def test_checks_catch_subspaces_leaning_toward_an_axis():
     leaning = np.linalg.qr(gaussian)[0]
     with pytest.raises(AssertionError):
         _check_subspaces(leaning)
+
+
+@pytest.mark.parametrize(
+    "check, domain", [(_check_ball, Ball(10)), (_check_box, Box(10))], ids=repr
+)
+def test_checks_catch_sample_elimination_without_its_boundary_correction(
+    check, domain, monkeypatch
+):
+    # Elimination used to treat a box or ball as if it had no boundary, which
+    # crowded the boundary
+    from samply import _poisson_disk
+
+    eliminate = _poisson_disk.eliminate
+
+    def unbounded(candidates, count, dimensionality, volume, period=None, inside=None):
+        return eliminate(candidates, count, dimensionality, volume, period)
+
+    monkeypatch.setattr(_poisson_disk, "eliminate", unbounded)
+    with pytest.raises(AssertionError):
+        check(samply.poisson_disk(POISSON_COUNT, domain, rng=0))
