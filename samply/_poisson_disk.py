@@ -20,6 +20,8 @@ from scipy.stats import qmc
 MAX_STORED_PAIRS = 2_000_000
 MAX_NEIGHBORS = 64
 BLOCK = 2**20
+# How many candidates estimate how many pairs are neighbors
+PAIR_SAMPLE = 512
 
 
 def max_radius(count: int, dimensionality: int, volume: float = 1.0) -> float:
@@ -62,7 +64,7 @@ def eliminate(
     # Equations 1, 4 and 5 of the paper, with its defaults. Weight limiting
     # (beta) relies on r_max, which is only exact in one to three dimensions;
     # elsewhere it is a bound, and limiting lets close pairs survive.
-    alpha, gamma = 8, 1.5
+    gamma = 1.5  # and alpha = 8, in weigh_distances
     beta = 0.65 if dimensionality <= 3 else 0.0
     size, embedding = candidates.shape
     r_max = max_radius(count, dimensionality, volume)
@@ -77,22 +79,34 @@ def eliminate(
         r_max *= 2.0 ** ((1 - dimensionality) / dimensionality)
     r_min = r_max * (1 - (count / size) ** gamma) * beta
 
+    def weigh_distances(distances):
+        # Clipping at 2 r_max gives pairs farther apart than that no weight.
+        # This overwrites distances, and raises to the 8th power by squaring
+        # three times, which is several times faster than a general power.
+        np.clip(distances, 2 * r_min, 2 * r_max, out=distances)
+        distances *= -1 / (2 * r_max)
+        distances += 1
+        for _ in range(3):
+            np.square(distances, out=distances)
+        return distances
+
     def weigh(offsets):
-        # Clipping at 2 r_max gives pairs farther apart than that no weight
         offsets = np.abs(offsets)
         if period is not None:
             offsets = np.minimum(offsets, period - offsets)
-        distances = np.linalg.norm(offsets, axis=-1)
-        distances = np.clip(distances, 2 * r_min, 2 * r_max)
-        return (1 - distances / (2 * r_max)) ** alpha
+        return weigh_distances(np.linalg.norm(offsets, axis=-1))
 
     coverage = np.ones(size)
     if inside is not None:
         coverage = _coverage(candidates, inside, weigh, 2 * r_max)
 
     tree = KDTree(candidates, boxsize=period)
-    # count_neighbors counts each pair both ways, and each point with itself
-    pairs = (tree.count_neighbors(tree, 2 * r_max) - size) // 2
+    # How many pairs are neighbors only chooses how to weigh them, so estimate
+    # it from the first candidates, which are as random as the rest; counting
+    # every pair took a third of the time in higher dimensions
+    sample = candidates[:PAIR_SAMPLE]
+    neighbors_each = tree.query_ball_point(sample, 2 * r_max, return_length=True) - 1
+    pairs = int(neighbors_each.mean() * size / 2)
     if pairs <= MAX_STORED_PAIRS or 2 * pairs <= MAX_NEIGHBORS * size:
         # Few enough pairs, as in low dimensions, to store each one's weight
         # and update only a removed point's neighbors
@@ -122,17 +136,52 @@ def eliminate(
         # Most pairs are neighbors, as in higher dimensions, so storing them
         # would take memory quadratic in the number of candidates; recompute
         # a removed point's weights against every candidate instead
+        if period is None:
+            # Squared distances as |a|^2 + |b|^2 - 2 a.b take one matrix
+            # product, rather than a difference in every coordinate
+            squares = np.einsum("ij,ij->i", candidates, candidates)
+
+            def weights_to(points):
+                distances = points @ candidates.T
+                distances *= -2
+                distances += squares
+                distances += np.einsum("ij,ij->i", points, points)[:, None]
+                np.maximum(distances, 0, out=distances)
+                return weigh_distances(np.sqrt(distances, out=distances))
+
+        else:
+            # Work in units of the period, so wrapping is a rounding; reuse
+            # two buffers, since each removal touches every candidate
+            scaled = candidates / period
+            offsets, nearest = np.empty_like(scaled), np.empty_like(scaled)
+
+            def weights_to(points):
+                weights = np.empty((len(points), size))
+                for row, point in enumerate(points / period):
+                    # Each coordinate's offset to the nearest copy of the
+                    # candidate across the period
+                    np.subtract(scaled, point, out=offsets)
+                    np.rint(offsets, out=nearest)
+                    np.subtract(offsets, nearest, out=offsets)
+                    weights[row] = np.einsum("ij,ij->i", offsets, offsets)
+                weights *= period**2
+                return weigh_distances(np.sqrt(weights, out=weights))
+
         totals = np.empty(size)
         rows_per_block = max(1, BLOCK // (size * embedding))
         for start in range(0, size, rows_per_block):
-            block = candidates[start : start + rows_per_block, None, :]
-            totals[start : start + rows_per_block] = weigh(block - candidates).sum(1)
-        # Each point counted itself, at the smallest distance, 2 r_min
-        totals -= weigh(np.zeros(embedding))
-        totals /= coverage
+            weights = weights_to(candidates[start : start + rows_per_block])
+            # A point does not crowd itself
+            rows = np.arange(len(weights))
+            weights[rows, start + rows] = 0
+            totals[start : start + rows_per_block] = weights.sum(1)
+        inverse_coverage = 1 / coverage
+        totals *= inverse_coverage
 
         def remove(j):
-            totals[:] -= weigh(candidates - candidates[j]) / coverage
+            weights = weights_to(candidates[j : j + 1])[0]
+            weights *= inverse_coverage
+            totals[:] -= weights
 
     # Many weights change with each removal, so search them all for the most
     # crowded point
