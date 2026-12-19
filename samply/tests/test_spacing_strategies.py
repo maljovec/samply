@@ -186,8 +186,45 @@ def test_cvt_stops_after_max_iterations():
             calls.append(count)
             return super().uniform(count, rng)
 
+    # Only whole rounds: the 500 queries left over would make a short round
     samply.cvt(5, Counted(2), max_iterations=2_500, update_size=1_000, epsilon=0)
-    assert calls == [5, 1_000, 1_000, 500]
+    assert calls == [5, 1_000, 1_000]
+
+
+def test_cvt_spends_a_budget_smaller_than_a_round_in_one_round():
+    calls = []
+
+    class Counted(Box):
+        def uniform(self, count, rng):
+            calls.append(count)
+            return super().uniform(count, rng)
+
+    samply.cvt(5, Counted(2), max_iterations=300, update_size=1_000, epsilon=0)
+    assert calls == [5, 300]
+
+
+def test_cvt_keeps_many_directions_apart():
+    # A last round of only 1,600 queries for 256 generators used to shake
+    # every one off its centroid, leaving the closest pair about 7 degrees
+    # apart; whole rounds keep it near 10
+    points = samply.cvt(256, Sphere(3), rng=0)
+    chords = KDTree(points).query(points, 2)[0][:, 1]
+    assert np.degrees(2 * np.arcsin(chords.min() / 2)) > 8.5
+
+
+@pytest.mark.parametrize(
+    "sites",
+    [
+        np.random.default_rng(0).normal(size=(8, 3)),
+        np.random.default_rng(1).normal(size=(40, 120)),
+        np.random.default_rng(2).normal(size=(300, 3)),
+    ],
+    ids=["few sites", "many coordinates", "kd-tree"],
+)
+def test_nearest_site_search_finds_the_nearest_site(sites):
+    queries = np.random.default_rng(3).normal(size=(2_000, sites.shape[1]))
+    found = samply.strategies._nearest_site_search(sites, None)(queries)
+    np.testing.assert_array_equal(found, KDTree(sites).query(queries)[1])
 
 
 def test_cvt_draws_queries_in_chunks_without_changing_points(monkeypatch):
