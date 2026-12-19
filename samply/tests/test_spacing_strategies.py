@@ -406,3 +406,17 @@ def test_poisson_disk_needs_no_project_to_space_points():
     points = samply.poisson_disk(20, _Unprojectable(), rng=0)  # ty: ignore[invalid-argument-type]
     assert points.shape == (20, 1)
     assert np.min(pdist(points)) > np.min(pdist(samply.uniform(20, Box(1), rng=0)))
+
+
+@pytest.mark.parametrize(("count", "counts"), [(2, [1, 1]), (5, [2, 3]), (1, [0, 1])])
+def test_cvt_splits_points_between_the_two_directions_of_a_line(count, counts):
+    points = samply.cvt(count, Sphere(1), rng=0)
+    assert points.shape == (count, 1)
+    split = sorted([int(np.sum(points == -1)), int(np.sum(points == 1))])
+    assert split == counts
+
+
+def test_cvt_splits_the_two_directions_the_same_way_for_a_seed():
+    np.testing.assert_array_equal(
+        samply.cvt(7, Sphere(1), rng=3), samply.cvt(7, Sphere(1), rng=3)
+    )

@@ -209,6 +209,10 @@ def cvt(
     computation; it is much slower than :func:`uniform` or
     :func:`poisson_disk`, especially for many points or a tight ``epsilon``.
 
+    A domain of intrinsic dimension 0, such as the two directions of
+    ``Sphere(1)``, leaves its points nowhere to move, so they are split as
+    evenly as possible among the domain's points.
+
     Each point sits at the center of its region, away from the domain's
     boundary, if it has one. In a :class:`~samply.domains.Box` or
     :class:`~samply.domains.Ball` this pulls the points inward, more so in
@@ -282,6 +286,8 @@ def cvt(
     _check_density(density)
     _require(domain, "cvt", "uniform", "embed", "project")
     generator = np.random.default_rng(rng)
+    if count and getattr(domain, "manifold_dimension", None) == 0:
+        return _deal_out(count, domain, generator)
     points = domain.uniform(count, generator)
     if count == 0:
         return points
@@ -339,6 +345,17 @@ def cvt(
             )
             break
     return points
+
+
+def _deal_out(count, domain, generator):
+    """Spread ``count`` points as evenly as possible over a domain made of
+    finitely many points, such as the two directions of ``Sphere(1)``, which
+    leaves Lloyd iterations nowhere to move. The domain's points are found by
+    drawing from it."""
+    draws = domain.uniform(max(1_000, 64 * count), generator)
+    distinct = np.unique(draws, axis=0)
+    distinct = distinct[generator.permutation(len(distinct))]
+    return distinct[np.arange(count) % len(distinct)]
 
 
 # Below this many generators, or from this many coordinates up, comparing every
