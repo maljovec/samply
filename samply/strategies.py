@@ -173,6 +173,7 @@ def poisson_disk(
     period = getattr(domain, "period", None)
     embedded = domain.embed(candidates)
     inside = None
+    boundary_distance = None
     project = getattr(domain, "project", None)
     if embedded.shape[1] == domain.manifold_dimension and period is None and project:
         # A domain as large as the space it is embedded in, without
@@ -184,8 +185,18 @@ def poisson_disk(
             moved = np.abs(domain.embed(project(points)) - points)
             return np.all(moved <= 1e-9 * (1 + np.abs(points)), axis=1)
 
+        distance_to_boundary = getattr(domain, "boundary_distance", None)
+        if distance_to_boundary is not None:
+            boundary_distance = distance_to_boundary(candidates)
+
     keep = _poisson_disk.eliminate(
-        embedded, count, domain.manifold_dimension, domain.volume, period, inside
+        embedded,
+        count,
+        domain.manifold_dimension,
+        domain.volume,
+        period,
+        inside,
+        boundary_distance,
     )
     return candidates[keep]
 
