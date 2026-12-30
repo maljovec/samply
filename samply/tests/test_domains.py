@@ -552,3 +552,41 @@ def test_simplex_from_cube_keeps_volume():
     np.testing.assert_allclose(points.sum(axis=1), 1)
     for column in points.T:
         assert stats.kstest(column, stats.beta(1, 4).cdf).pvalue > 0.001
+
+
+def test_box_boundary_distance():
+    points = np.array([[0.5, 0.5], [0.2, 0.7], [0.0, 0.4], [-0.1, 0.5]])
+    np.testing.assert_allclose(Box(2).boundary_distance(points), [0.5, 0.2, 0.0, 0.0])
+    np.testing.assert_allclose(Box(1).boundary_distance([[0.25], [0.85]]), [0.25, 0.15])
+    assert Box(2).boundary_distance(np.empty((0, 2))).shape == (0,)
+    assert np.all(np.isinf(Box(2, periodic=True).boundary_distance(points)))
+
+
+def test_ball_boundary_distance():
+    points = np.array([[0.0, 0.0], [0.3, 0.4], [0.6, 0.8], [1.2, 0.0]])
+    np.testing.assert_allclose(Ball(2).boundary_distance(points), [1.0, 0.5, 0.0, 0.0])
+    np.testing.assert_allclose(Ball(1).boundary_distance([[0.0], [-0.75]]), [1.0, 0.25])
+    assert Ball(3).boundary_distance(np.empty((0, 3))).shape == (0,)
+
+
+@pytest.mark.parametrize("dimension", [2, 3, 4])
+def test_simplex_boundary_distance_matches_embedded_inradius(dimension):
+    domain = Simplex(dimension)
+    center = np.full((1, dimension), 1 / dimension)
+    # Distance from the center to every facet is 1 / sqrt(d * (d - 1))
+    expected = 1 / math.sqrt(dimension * (dimension - 1))
+    np.testing.assert_allclose(domain.boundary_distance(center), [expected])
+    vertex = np.eye(1, dimension)
+    np.testing.assert_allclose(domain.boundary_distance(vertex), [0.0])
+    assert domain.boundary_distance(np.empty((0, dimension))).shape == (0,)
+
+    # Stepping by just under boundary_distance in any embedded direction stays
+    # inside the simplex
+    rng = np.random.default_rng(17 + dimension)
+    points = domain.uniform(20, rng)
+    distances = domain.boundary_distance(points)
+    embedded = domain.embed(points)
+    directions = rng.normal(size=embedded.shape)
+    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+    shifted = embedded + 0.999 * distances[:, None] * directions
+    np.testing.assert_allclose(domain.embed(domain.project(shifted)), shifted)

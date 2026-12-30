@@ -420,3 +420,74 @@ def test_cvt_splits_the_two_directions_the_same_way_for_a_seed():
     np.testing.assert_array_equal(
         samply.cvt(7, Sphere(1), rng=3), samply.cvt(7, Sphere(1), rng=3)
     )
+
+
+@pytest.mark.parametrize(
+    ("domain", "count"),
+    [(Box(2), 500), (Ball(2), 500), (Simplex(3), 500)],
+    ids=repr,
+)
+def test_poisson_disk_skips_coverage_for_interior_candidates(
+    domain, count, monkeypatch
+):
+    seen: list[int] = []
+    real_coverage = _poisson_disk._coverage
+
+    def recorded(candidates, inside, weigh, radius):
+        seen.append(len(candidates))
+        return real_coverage(candidates, inside, weigh, radius)
+
+    monkeypatch.setattr(_poisson_disk, "_coverage", recorded)
+    skipped = samply.poisson_disk(count, domain, rng=0)
+    assert len(seen) == 1
+    assert 0 < seen[0] < 5 * count
+
+    class WithoutBoundaryDistance:
+        @property
+        def dimension(self) -> int:
+            return domain.dimension
+
+        @property
+        def manifold_dimension(self) -> int:
+            return domain.manifold_dimension
+
+        @property
+        def volume(self) -> float:
+            return domain.volume
+
+        @property
+        def period(self) -> float | None:
+            return domain.period
+
+        def uniform(self, count: int, rng: np.random.Generator):
+            return domain.uniform(count, rng)
+
+        def embed(self, points):
+            return domain.embed(points)
+
+        def project(self, points):
+            return domain.project(points)
+
+    seen.clear()
+    full = samply.poisson_disk(count, WithoutBoundaryDistance(), rng=0)
+    assert seen == [5 * count]
+    shared = (skipped[:, None, :] == full[None, :, :]).all(axis=-1).any(axis=1)
+    assert shared.mean() > 0.95
+    assert np.min(pdist(skipped)) == pytest.approx(np.min(pdist(full)), rel=0.05)
+
+
+def test_poisson_disk_skips_coverage_when_all_candidates_are_interior(monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("coverage computed when no candidate is near boundary")
+
+    monkeypatch.setattr(_poisson_disk, "_coverage", unexpected)
+    candidates = np.random.default_rng(0).uniform(0.4, 0.6, size=(250, 2))
+    distances = Box(2).boundary_distance(candidates)
+
+    def inside(points):
+        return np.all((points >= 0) & (points <= 1), axis=1)
+
+    keep = _poisson_disk.eliminate(
+        candidates, 50, 2, 1.0, inside=inside, boundary_distance=distances
+    )
+    assert int(keep.sum()) == 50

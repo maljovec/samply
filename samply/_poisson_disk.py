@@ -46,6 +46,7 @@ def eliminate(
     volume: float,
     period: float | None = None,
     inside: Callable[[npt.NDArray[np.float64]], npt.NDArray[np.bool_]] | None = None,
+    boundary_distance: npt.NDArray[np.float64] | None = None,
 ) -> npt.NDArray[np.bool_]:
     """Which ``count`` of ``candidates`` are least crowded, as a mask.
 
@@ -59,7 +60,9 @@ def eliminate(
     the boundary lies outside, where no candidates can crowd it, so its
     crowding is divided by the part of its neighborhood inside: otherwise
     candidates near the boundary look less crowded than they are, and too
-    many of them survive.
+    many of them survive. When ``boundary_distance`` is also given, candidates
+    whose whole neighborhood stays inside the domain have coverage 1 and skip
+    the estimate.
     """
     # Equations 1, 4 and 5 of the paper, with its defaults. Weight limiting
     # (beta) relies on r_max, which is only exact in one to three dimensions;
@@ -98,7 +101,12 @@ def eliminate(
 
     coverage = np.ones(size)
     if inside is not None:
-        coverage = _coverage(candidates, inside, weigh, 2 * r_max)
+        if boundary_distance is None:
+            coverage = _coverage(candidates, inside, weigh, 2 * r_max)
+        else:
+            near = boundary_distance < 2 * r_max
+            if np.any(near):
+                coverage[near] = _coverage(candidates[near], inside, weigh, 2 * r_max)
 
     tree = KDTree(candidates, boxsize=period)
     # How many pairs are neighbors only chooses how to weigh them, so estimate

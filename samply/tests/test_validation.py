@@ -361,7 +361,15 @@ def test_checks_catch_sample_elimination_without_its_boundary_correction(
 
     eliminate = _poisson_disk.eliminate
 
-    def unbounded(candidates, count, dimensionality, volume, period=None, inside=None):
+    def unbounded(
+        candidates,
+        count,
+        dimensionality,
+        volume,
+        period=None,
+        inside=None,
+        boundary_distance=None,
+    ):
         return eliminate(candidates, count, dimensionality, volume, period)
 
     monkeypatch.setattr(_poisson_disk, "eliminate", unbounded)

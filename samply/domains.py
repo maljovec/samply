@@ -43,6 +43,10 @@ class Domain(Protocol):
     unit hypercube with one coordinate per intrinsic dimension into the
     domain, so that uniform points become uniform points. Strategies that
     start from the hypercube, such as :func:`samply.sobol`, need it.
+
+    A domain may also have ``boundary_distance(points)``, which gives each
+    point's distance to the domain's boundary, so :func:`samply.poisson_disk`
+    can skip its boundary correction for points far from it.
     """
 
     @property
@@ -137,6 +141,14 @@ class Box:
         """The box is the hypercube, so ``points`` stay where they are."""
         return np.asarray(points, dtype=float)
 
+    def boundary_distance(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Distance from each point of the box to its nearest face, or
+        ``inf`` in a periodic box, which has no boundary."""
+        points = np.asarray(points, dtype=float)
+        if self.periodic:
+            return np.full(len(points), np.inf)
+        return np.maximum(np.minimum(points, 1.0 - points).min(axis=-1), 0.0)
+
     def transform(
         self, matrix: npt.ArrayLike, offset: npt.ArrayLike | None = None
     ) -> "Transformed":
@@ -215,6 +227,11 @@ class Ball:
             return 2 * points - 1
         radii = points[:, :1] ** (1 / self.dimension)
         return radii * _direction_from_cube(points[:, 1:], self.dimension)
+
+    def boundary_distance(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Distance from each point of the ball to its surface."""
+        points = np.asarray(points, dtype=float)
+        return np.maximum(1.0 - np.linalg.norm(points, axis=-1), 0.0)
 
     def orthogonal_to(self, vector: npt.ArrayLike) -> "Transformed":
         """The ball of the hyperplane through the center that ``vector`` is
@@ -434,6 +451,12 @@ class Simplex:
         points = np.sort(np.asarray(points, dtype=float), axis=1)
         ends = np.ones((len(points), 1))
         return np.diff(np.hstack([0 * ends, points, ends]), axis=1)
+
+    def boundary_distance(self, points: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Distance from each mixture to its nearest face of the simplex."""
+        points = np.asarray(points, dtype=float)
+        scale = math.sqrt(self.dimension / (self.dimension - 1))
+        return np.maximum(points.min(axis=-1), 0.0) * scale
 
 
 @functools.cache
